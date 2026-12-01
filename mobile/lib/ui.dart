@@ -133,9 +133,9 @@ Future<void> confirmSheet(BuildContext context, String title, String text, Strin
 class ZCard extends StatelessWidget {
   final Widget child;
   final EdgeInsets padding;
-  final VoidCallback? onTap;
+  final VoidCallback? onTap, onLongPress;
   final Color? color, border;
-  const ZCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap, this.color, this.border});
+  const ZCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap, this.onLongPress, this.color, this.border});
   @override
   Widget build(BuildContext context) {
     final z = zk(context);
@@ -144,8 +144,8 @@ class ZCard extends StatelessWidget {
       decoration: BoxDecoration(color: color ?? z.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: border ?? z.line)),
       child: child,
     );
-    if (onTap == null) return box;
-    return MergeSemantics(child: Material(color: Colors.transparent, child: InkWell(borderRadius: BorderRadius.circular(16), onTap: onTap, child: box)));
+    if (onTap == null && onLongPress == null) return box;
+    return MergeSemantics(child: Material(color: Colors.transparent, child: InkWell(borderRadius: BorderRadius.circular(16), onTap: onTap, onLongPress: onLongPress, child: box)));
   }
 }
 
@@ -196,9 +196,10 @@ class EmptyBox extends StatelessWidget {
   final Widget? action;
   const EmptyBox(this.icon, this.text, {super.key, this.action});
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
-        child: Column(children: [
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 40, color: zk(context).muted),
           const Gap(10),
           Text(text, textAlign: TextAlign.center, style: TextStyle(color: zk(context).muted, fontWeight: FontWeight.w600)),
@@ -411,7 +412,7 @@ class _LoaderState<T> extends State<Loader<T>> {
   Widget build(BuildContext context) {
     if (data == null && loading) return Padding(padding: const EdgeInsets.all(40), child: Center(child: Muted(tr('Загружаем…'))));
     if (data == null && err != null) {
-      return EmptyBox(Icons.help_outline, '${tr('Не удалось загрузить')}: ${errText(err)}', action: OutlinedButton(onPressed: reload, child: Text(tr('Обновить'))));
+      return Center(child: SingleChildScrollView(child: EmptyBox(Icons.help_outline, '${tr('Не удалось загрузить')}: ${errText(err)}', action: OutlinedButton(onPressed: reload, child: Text(tr('Обновить'))))));
     }
     return widget.build(context, data as T, reload);
   }

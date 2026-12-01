@@ -172,7 +172,7 @@ class AppState extends ChangeNotifier {
           refreshBadges();
         case 'ticket_messages':
           supportTick.value++;
-          if (e.action == 'create' && r['admin'] == true) toasts.add(tr('Новый ответ поддержки'));
+          if (e.action == 'create' && fromSupport(r)) toasts.add(tr('Новый ответ поддержки'));
         case 'companies':
           if (co != null && r['id'] == co!['id']) {
             final was = co!['status'];

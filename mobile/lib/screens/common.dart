@@ -220,7 +220,7 @@ class _SupportScreenState extends State<SupportScreen> {
     final ts = (await pb.collection('support_tickets').getFullList(filter: "kind = 'question'", sort: 'created')).map((r) => r.toJson()).toList();
     final ms = (await pb.collection('ticket_messages').getFullList(sort: 'created')).map((r) => r.toJson()).toList();
     tickets = ts;
-    final unread = ms.where((m) => m['admin'] == true && m['read'] != true).toList();
+    final unread = ms.where((m) => fromSupport(m) && m['read'] != true).toList();
     if (unread.isNotEmpty) {
       final b = pb.createBatch();
       for (final m in unread) {
@@ -266,7 +266,7 @@ class _SupportScreenState extends State<SupportScreen> {
             final t = ts[i];
             children.add(Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Center(child: Muted('${tr('Обращение №')} ${i + 1}: ${t['subject']}', size: 12))));
             for (final m in ms.where((m) => m['ticket'] == t['id'])) {
-              final mine = m['admin'] != true;
+              final mine = !fromSupport(m);
               children.add(Align(
                 alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                 child: Container(

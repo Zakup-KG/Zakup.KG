@@ -402,7 +402,7 @@ class _CartScreenState extends State<CartScreen> {
           listen: [tickOf('cart')],
           build: (context, _, reload) {
             if (app.cart.isEmpty) {
-              return EmptyBox(Icons.shopping_cart_outlined, tr('Корзина пуста'), action: FilledButton(onPressed: () { tabN.value = ''; tabN.value = 'catalog'; }, child: Text(tr('Перейти в каталог'))));
+              return Center(child: SingleChildScrollView(child: EmptyBox(Icons.shopping_cart_outlined, tr('Корзина пуста'), action: FilledButton(onPressed: () { tabN.value = ''; tabN.value = 'catalog'; }, child: Text(tr('Перейти в каталог'))))));
             }
             final warn = !app.flag('accept_orders') ? 'Zakup.KG временно остановил приём заказов. Корзина сохранится.' : !app.working ? 'Заказы можно отправлять после проверки компании. Корзина сохранится.' : '';
             return pullList(onRefresh: reload, children: [
@@ -494,7 +494,7 @@ class _CartScreenState extends State<CartScreen> {
 }
 
 // ---------- Заказы магазина ----------
-const SO_F = [('sent', 'Отправлен запрос', "status = 'new'"), ('acc', 'Принят / Отказ', "(status = 'in_work' || status = 'rejected')"), ('done', 'Доставлено', "status = 'delivered'")];
+const SO_F = [('sent', 'Запросы', "status = 'new'"), ('acc', 'Принят / Отказ', "(status = 'in_work' || status = 'rejected')"), ('done', 'Доставлено', "status = 'delivered'")];
 
 /// Путь заказа от отправки до доставки (или отказа)
 class Lineup extends StatelessWidget {
