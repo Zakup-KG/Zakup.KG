@@ -1,0 +1,217 @@
+// Проверка основных сценариев на живом PocketBase.
+// Запуск: см. server/README.md (раздел «Проверка»).
+//   PB_URL=http://127.0.0.1:8090 PB_SU_EMAIL=... PB_SU_PASSWORD=... node tests/smoke.mjs
+
+const URL_ = process.env.PB_URL || "http://127.0.0.1:8090";
+const SU_EMAIL = process.env.PB_SU_EMAIL;
+const SU_PASSWORD = process.env.PB_SU_PASSWORD;
+
+let passed = 0;
+let failed = 0;
+const ok = (cond, name, extra) => {
+  if (cond) { passed++; console.log("  ok  " + name); }
+  else { failed++; console.log("  FAIL " + name + (extra ? " — " + JSON.stringify(extra) : "")); }
+};
+
+async function api(method, path, body, token) {
+  const res = await fetch(URL_ + path, {
+    method,
+    headers: Object.assign({ "Content-Type": "application/json" }, token ? { Authorization: token } : {}),
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let data = null;
+  try { data = await res.json(); } catch (_) {}
+  return { status: res.status, data };
+}
+const create = (col, body, token) => api("POST", `/api/collections/${col}/records`, body, token);
+const update = (col, id, body, token) => api("PATCH", `/api/collections/${col}/records/${id}`, body, token);
+const list = (col, token, q = "") => api("GET", `/api/collections/${col}/records?perPage=200${q}`, null, token);
+const login = async (col, identity, password) =>
+  (await api("POST", `/api/collections/${col}/auth-with-password`, { identity, password })).data?.token;
+
+const run = Date.now().toString().slice(-6);
+const phone = (n) => "+99670" + run + n;
+const inn = (n) => ("1" + run + n).padEnd(14, "0");
+
+const su = await login("_superusers", SU_EMAIL, SU_PASSWORD);
+if (!su) { console.error("Не удалось войти суперпользователем"); process.exit(1); }
+
+console.log("Админ");
+const adminPhone = phone("01");
+await create("admins", { phone: adminPhone, name: "Админ", active: true, password: "admin12345", passwordConfirm: "admin12345" }, su);
+const admin = await login("admins", adminPhone, "admin12345");
+ok(!!admin, "админ входит по телефону");
+const adminRec = (await api("POST", "/api/collections/admins/auth-refresh", null, admin)).data.record;
+
+console.log("Регистрация");
+async function register(role, n, companyName) {
+  const p = phone(n);
+  const u = await create("users", { phone: p, name: companyName + " владелец", role, password: "pass12345", passwordConfirm: "pass12345" });
+  const t = await login("users", p, "pass12345");
+  const c = await create("companies", { type: role === "shop" ? "supplier" : "shop", name: companyName, inn: inn(n), address: "Бишкек" }, t);
+  return { user: u.data, token: t, company: c.data, phone: p };
+}
+const sup = await register("supplier", "11", "Дистрибьютор");
+const shop = await register("shop", "21", "Магазин Ак-Жол");
+ok(sup.company?.status === "pending", "новая компания на проверке", sup.company);
+ok(shop.company?.type === "shop", "тип компании ставится по роли аккаунта, а не из приложения");
+const selfActive = await register("shop", "22", "Хитрый магазин");
+ok(!selfActive.company?.id || selfActive.company.status === "pending", "компания не может сама себя одобрить");
+
+const second = await create("users", { phone: phone("12"), name: "Второй", role: "supplier", company: sup.company.id, password: "pass12345", passwordConfirm: "pass12345" });
+ok(second.status >= 400, "нельзя подставить компанию при регистрации");
+const badCourier = await create("users", { phone: phone("13"), name: "Курьер?", role: "courier", password: "pass12345", passwordConfirm: "pass12345" });
+ok(badCourier.status >= 400, "доставщика нельзя зарегистрировать самому");
+const secondCompany = await create("companies", { type: "supplier", name: "Ещё одна", inn: inn("14"), address: "Ош" }, sup.token);
+ok(secondCompany.status >= 400, "второй компании у аккаунта быть не может");
+
+const pendingProduct = await create("products", { supplier: sup.company.id, category: "", name: "x", pack_type: "piece", price: 1 }, sup.token);
+ok(pendingProduct.status >= 400, "поставщик на проверке не добавляет товары");
+
+console.log("Админ одобряет компании");
+await update("companies", sup.company.id, { status: "active" }, admin);
+await update("companies", shop.company.id, { status: "active" }, admin);
+const log1 = await list("audit_log", admin);
+ok(log1.data.items.some((i) => i.action === "Одобрил компанию"), "одобрение попало в журнал");
+// токены перевыпускать не нужно: правила читают компанию из базы
+const supSelfEdit = await update("companies", sup.company.id, { name: "Новое имя" }, sup.token);
+ok(supSelfEdit.status >= 400, "название компании сам не поменяешь");
+const supTerms = await update("companies", sup.company.id, { delivery_days: 1, payment_defer_days: 7 }, sup.token);
+ok(supTerms.status === 200, "сроки доставки и отсрочку поставщик меняет сам", supTerms.data);
+
+console.log("Товары");
+const cats = await list("categories", sup.token);
+ok(cats.data.items.length === 5, "5 категорий из справочника");
+const milk = await create("products", { supplier: sup.company.id, category: cats.data.items[0].id, name: "Молоко 3,2%", volume: 1, volume_unit: "l", pack_type: "box", pack_qty: 12, price: 960, in_stock: true }, sup.token);
+const kefir = await create("products", { supplier: sup.company.id, category: cats.data.items[0].id, name: "Кефир", pack_type: "piece", price: 85, in_stock: true }, sup.token);
+const gone = await create("products", { supplier: sup.company.id, category: cats.data.items[0].id, name: "Сметана", pack_type: "piece", price: 120, in_stock: false }, sup.token);
+ok(milk.status === 200 && kefir.status === 200, "поставщик добавил товары", milk.data);
+const shopCatalog = await list("products", shop.token);
+ok(shopCatalog.data.items.length === 2, "магазин не видит товар не в наличии", shopCatalog.data.items.map((i) => i.name));
+const hideBySupplier = await update("products", milk.data.id, { hidden: true }, sup.token);
+ok(hideBySupplier.status >= 400, "отметку «скрыт» ставит только админ");
+const shopEdits = await update("products", milk.data.id, { price: 1 }, shop.token);
+ok(shopEdits.status >= 400, "магазин не меняет чужой товар");
+
+console.log("Доставщик");
+const courierPhone = phone("15");
+const courier = await create("users", { phone: courierPhone, name: "Азамат", role: "courier", password: "pass12345", passwordConfirm: "pass12345" }, sup.token);
+ok(courier.status === 200 && courier.data.company === sup.company.id, "поставщик добавил доставщика, компания поставлена сервером", courier.data);
+ok(!!(await login("users", courierPhone, "pass12345")), "доставщик входит по телефону и паролю");
+const newPass = await update("users", courier.data.id, { password: "newpass123", passwordConfirm: "newpass123" }, sup.token);
+ok(newPass.status === 200, "поставщик меняет пароль доставщику без старого пароля", newPass.data);
+const courierToken = await login("users", courierPhone, "newpass123");
+ok(!!courierToken, "доставщик входит с новым паролем");
+
+console.log("Заказ");
+// Клиент заранее придумывает id заказа (15 символов a-z0-9), чтобы заказ и строки ушли одним запросом.
+const orderId = ("o" + run + Math.random().toString(36).slice(2) + "000000000000000").slice(0, 15);
+const batch = await api("POST", "/api/batch", {
+  requests: [
+    { method: "POST", url: "/api/collections/orders/records", body: { id: orderId, shop: shop.company.id, supplier: sup.company.id, total: 1, status: "delivered" } },
+    { method: "POST", url: "/api/collections/order_items/records", body: { order: orderId, product: milk.data.id, qty: 2, price: 1 } },
+    { method: "POST", url: "/api/collections/order_items/records", body: { order: orderId, product: kefir.data.id, qty: 10 } },
+  ],
+}, shop.token);
+ok(batch.status === 200, "магазин создал заказ со строками одним пакетным запросом", batch.data);
+const failBatch = await api("POST", "/api/batch", {
+  requests: [
+    { method: "POST", url: "/api/collections/orders/records", body: { shop: shop.company.id, supplier: sup.company.id } },
+    { method: "POST", url: "/api/collections/order_items/records", body: { order: "nonexistent0000", product: gone.data.id, qty: 1 } },
+  ],
+}, shop.token);
+const ordersAfterFail = await list("orders", shop.token);
+ok(failBatch.status >= 400 && ordersAfterFail.data.items.length === 1, "если строка не прошла — заказ не сохраняется", failBatch.data);
+let order = (await api("GET", `/api/collections/orders/records/${orderId}`, null, shop.token)).data;
+ok(order.status === "new", "статус ставит сервер");
+ok(order.total === 960 * 2 + 85 * 10, "сумма считается по ценам из базы, а не из приложения", order.total);
+ok(order.number > 0, "номер заказа поставлен сервером", order.number);
+const goneItem = await create("order_items", { order: orderId, product: gone.data.id, qty: 1 }, shop.token);
+ok(goneItem.status >= 400, "товар не в наличии заказать нельзя");
+
+const badStatus = await update("orders", orderId, { status: "delivered" }, sup.token);
+ok(badStatus.status >= 400, "нельзя перескочить из «новый» в «доставлен»");
+const accept = await update("orders", orderId, { status: "in_work", courier: courier.data.id, delivery_date: "2026-12-02 00:00:00.000Z" }, sup.token);
+ok(accept.status === 200 && accept.data.courier_name === "Азамат" && accept.data.accepted_at, "поставщик принял и назначил доставщика", accept.data);
+
+const shopSeesUsers = await list("users", shop.token);
+ok(shopSeesUsers.data.items.some((u) => u.id === courier.data.id) && !shopSeesUsers.data.items.some((u) => u.id === sup.user.id),
+  "магазин видит своего доставщика, но не чужие аккаунты", shopSeesUsers.data.items.map((u) => u.name));
+const notes = await list("notifications", shop.token);
+ok(notes.data.items.some((n) => n.kind === "accepted"), "магазин получил уведомление «принят»");
+const supNotes = await list("notifications", sup.token);
+ok(supNotes.data.items.some((n) => n.kind === "new_order"), "поставщик получил уведомление о новом заказе");
+const courierNotes = await list("notifications", courierToken);
+ok(courierNotes.data.items.length === 0, "доставщик не видит уведомления компании");
+
+const courierOrders = await list("orders", courierToken);
+ok(courierOrders.data.items.length === 1, "доставщик видит назначенный ему заказ");
+const courierPay = await update("orders", orderId, { paid: true }, courierToken);
+ok(courierPay.status >= 400, "доставщик не отмечает оплату");
+const delivered = await update("orders", orderId, { status: "delivered" }, courierToken);
+ok(delivered.status === 200 && delivered.data.delivered_at, "доставщик отметил «доставлен»", delivered.data);
+const back = await update("orders", orderId, { status: "new" }, sup.token);
+ok(back.status >= 400, "статус назад не идёт");
+
+console.log("Долги и отчёт");
+const debts = await list("debts", shop.token);
+ok(debts.data.items.length === 1 && debts.data.items[0].sum === order.total, "долг магазина = сумма доставленного неоплаченного", debts.data);
+const daily = await list("daily_sales", sup.token);
+ok(daily.data.items.length === 1 && daily.data.items[0].orders_count === 1, "отчёт по дням у поставщика", daily.data);
+const shopDaily = await list("daily_sales", shop.token);
+ok(shopDaily.data.items.length === 0, "магазин не видит отчёт поставщика");
+await update("orders", orderId, { paid: true }, sup.token);
+const debts2 = await list("debts", shop.token);
+ok(debts2.data.items.length === 0, "после оплаты долга нет");
+
+console.log("Удаление доставщика");
+const del = await api("DELETE", `/api/collections/users/records/${courier.data.id}`, null, sup.token);
+ok(del.status === 204, "поставщик удалил доставщика одной кнопкой", del.data);
+order = (await api("GET", `/api/collections/orders/records/${orderId}`, null, shop.token)).data;
+ok(order.courier_name === "Азамат", "имя доставщика осталось в заказе");
+ok(!(await login("users", courierPhone, "newpass123")), "удалённый доставщик не входит");
+
+console.log("Поддержка");
+const reset = await create("support_tickets", { kind: "password_reset", phone: shop.phone, subject: "Забыл пароль" });
+ok(reset.status === 200 && reset.data.status === "open", "«Забыли пароль» без входа", reset.data);
+const guestQuestion = await create("support_tickets", { kind: "question", subject: "Привет" });
+ok(guestQuestion.status >= 400, "без входа — только сброс пароля");
+const t = await create("support_tickets", { kind: "question", user: shop.user.id, subject: "Вопрос по заказу" }, shop.token);
+ok(t.status === 200 && t.data.company === shop.company.id, "магазин написал в поддержку", t.data);
+const answer = await create("ticket_messages", { ticket: t.data.id, admin: adminRec.id, text: "Здравствуйте!" }, admin);
+ok(answer.status === 200, "админ ответил", answer.data);
+const supSees = await list("support_tickets", sup.token);
+ok(supSees.data.items.length === 0, "чужие обращения не видны");
+
+console.log("Запрос на изменение данных");
+const req = await create("profile_change_requests", { company: shop.company.id, requested_by: shop.user.id, changes: { address: { old: "Бишкек", new: "Бишкек, Чуй 1" } } }, shop.token);
+ok(req.status === 200 && req.data.status === "new", "магазин отправил запрос", req.data);
+const bad = await create("profile_change_requests", { company: shop.company.id, requested_by: shop.user.id, changes: { status: "active" } }, shop.token);
+ok(bad.status >= 400, "через запрос нельзя менять статус");
+await update("profile_change_requests", req.data.id, { status: "approved" }, admin);
+const shopCompany = (await api("GET", `/api/collections/companies/records/${shop.company.id}`, null, shop.token)).data;
+ok(shopCompany.address === "Бишкек, Чуй 1", "после одобрения адрес обновился", shopCompany);
+
+console.log("Блокировка и рассылка");
+const bc = await create("broadcasts", { text: "Завтра выходной", audience: "shops", sent_by: adminRec.id }, admin);
+ok(bc.status === 200, "админ отправил рассылку", bc.data);
+const shopNotes2 = await list("notifications", shop.token);
+ok(shopNotes2.data.items.some((n) => n.kind === "broadcast"), "магазин получил рассылку");
+await update("users", shop.user.id, { blocked: true, block_reason: "Тест" }, admin);
+ok(!(await login("users", shop.phone, "pass12345")), "заблокированный аккаунт не входит");
+const log2 = await list("audit_log", admin);
+ok(log2.data.items.some((i) => i.action === "Заблокировал аккаунт" && i.reason === "Тест"), "блокировка в журнале с причиной");
+const userAudit = await list("audit_log", sup.token);
+ok(userAudit.data.items.length === 0, "журнал виден только админам");
+
+const settingsOff = await list("settings", admin);
+const acceptOrders = settingsOff.data.items.find((s) => s.key === "accept_orders");
+await update("settings", acceptOrders.id, { enabled: false }, admin);
+await update("users", shop.user.id, { blocked: false }, admin);
+const shopToken2 = await login("users", shop.phone, "pass12345");
+const closed = await create("orders", { shop: shop.company.id, supplier: sup.company.id }, shopToken2);
+ok(closed.status >= 400, "при выключенном приёме заказов заказ не принимается");
+await update("settings", acceptOrders.id, { enabled: true }, admin);
+
+console.log(`\nИтого: ${passed} ok, ${failed} fail`);
+process.exit(failed ? 1 : 0);
