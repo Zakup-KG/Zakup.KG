@@ -5,6 +5,11 @@ plugins {
 }
 
 android {
+    // Lint в релизной сборке падает на коде плагинов (image_picker): проверка не нужна для сборки APK
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
     namespace = "kg.zakup.zakup_kg"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
