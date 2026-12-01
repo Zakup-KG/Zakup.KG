@@ -11,7 +11,8 @@ android {
         abortOnError = false
     }
     namespace = "kg.zakup.zakup_kg"
-    compileSdk = flutter.compileSdkVersion
+    // Уведомления (flutter_local_notifications) требуют сборку под Android API 37; на каких телефонах работает, это не меняет
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

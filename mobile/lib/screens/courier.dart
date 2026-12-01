@@ -31,7 +31,7 @@ class _CourierOrdersState extends State<CourierOrders> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(tr('Заказы')), actions: [
-          if (app.flag('qr_delivery')) IconButton(tooltip: tr('Сканировать QR'), icon: const Icon(Icons.qr_code_scanner), onPressed: () => scanAny(context)),
+          if (app.flag('qr_delivery')) IconButton(tooltip: tr('Сканировать QR'), icon: const ZIcon(Icons.qr_code_scanner), onPressed: () => scanAny(context)),
           const BellButton(),
         ]),
         body: Column(children: [
@@ -103,7 +103,7 @@ class _CourierOrderScreenState extends State<CourierOrderScreen> {
           SheetTitle('${tr('QR подтверждён')}: ${tr('заказ №')} ${orderNo(o['number'])}'),
           Muted('${shopOf(o)['name'] ?? ''}, ${fmt(numOf(o['total']))} с', align: TextAlign.center),
           const Gap(14),
-          FilledButton.icon(onPressed: () { Navigator.pop(c); done(context, o, false, reload); }, icon: const Icon(Icons.check), label: Text(tr('Доставлен, оплачено'))),
+          FilledButton.icon(onPressed: () { Navigator.pop(c); done(context, o, false, reload); }, icon: const ZIcon(Icons.check), label: Text(tr('Доставлен, оплачено'))),
           const Gap(8),
           OutlinedButton(onPressed: () { Navigator.pop(c); done(context, o, true, reload); }, child: Text(tr('В отсрочку'))),
         ]));
@@ -152,17 +152,17 @@ class _CourierOrderScreenState extends State<CourierOrderScreen> {
           }
           if (o['status'] == 'in_work' && app.flag('qr_delivery')) {
             // Доставка по QR: доставщик сканирует код в приложении магазина, затем отмечает оплату.
-            bar = FilledButton.icon(onPressed: () => scan(context, o, reload), icon: const Icon(Icons.qr_code_scanner), label: Text(tr('Подтвердить доставку по QR')));
+            bar = FilledButton.icon(onPressed: () => scan(context, o, reload), icon: const ZIcon(Icons.qr_code_scanner), label: Text(tr('Подтвердить доставку по QR')));
           } else if (o['status'] == 'in_work') {
             bar = o['payment'] == 'defer'
-                ? FilledButton.icon(onPressed: () => done(context, o, true, reload), icon: const Icon(Icons.check), label: Text(tr('Доставлен, в отсрочку')))
+                ? FilledButton.icon(onPressed: () => done(context, o, true, reload), icon: const ZIcon(Icons.check), label: Text(tr('Доставлен, в отсрочку')))
                 : Row(children: [
                     Expanded(child: OutlinedButton(onPressed: () => done(context, o, true, reload), child: Text(tr('В отсрочку')))),
                     const Gap(8),
-                    Expanded(flex: 3, child: FilledButton.icon(onPressed: () => done(context, o, false, reload), icon: const Icon(Icons.check), label: Text(tr('Доставлен, оплачено')))),
+                    Expanded(flex: 3, child: FilledButton.icon(onPressed: () => done(context, o, false, reload), icon: const ZIcon(Icons.check), label: Text(tr('Доставлен, оплачено')))),
                   ]);
           } else if (o['status'] == 'delivered' && o['paid'] != true && o['payment'] == 'defer') {
-            bar = FilledButton.icon(onPressed: () => debtPaid(context, o, reload), icon: const Icon(Icons.account_balance_wallet_outlined), label: Text(tr('Долг погашен')));
+            bar = FilledButton.icon(onPressed: () => debtPaid(context, o, reload), icon: const ZIcon(Icons.account_balance_wallet_outlined), label: Text(tr('Долг погашен')));
           }
           return Scaffold(
             appBar: AppBar(title: Text('${tr('Заказ №')} ${orderNo(o['number'])}'), actions: [Padding(padding: const EdgeInsets.only(right: 12), child: Center(child: orderPill(o)))]),

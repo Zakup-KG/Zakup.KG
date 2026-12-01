@@ -34,7 +34,7 @@ class DeliveryQr extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ZCard(
         child: Column(children: [
-          Row(children: [Icon(Icons.qr_code_2, color: zk(context).green), const Gap(8), Expanded(child: Bold(tr('QR-подтверждение доставки'), size: 16))]),
+          Row(children: [ZIcon(Icons.qr_code_2, color: zk(context).green), const Gap(8), Expanded(child: Bold(tr('QR-подтверждение доставки'), size: 16))]),
           const Gap(12),
           Container(
             padding: const EdgeInsets.all(12),
@@ -71,7 +71,7 @@ class _ScanScreenState extends State<ScanScreen> {
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: Colors.black,
         appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: Text(tr(widget.title), style: const TextStyle(color: Colors.white)), actions: [
-          IconButton(tooltip: tr('Фонарик'), icon: const Icon(Icons.flashlight_on_outlined), onPressed: () => controller.toggleTorch()),
+          IconButton(tooltip: tr('Фонарик'), icon: const ZIcon(Icons.flashlight_on_outlined), onPressed: () => controller.toggleTorch()),
         ]),
         body: Stack(children: [
           MobileScanner(
@@ -189,7 +189,7 @@ class _InvoicePdfButtonState extends State<InvoicePdfButton> {
           }
           if (mounted) setState(() => busy = false);
         },
-        icon: const Icon(Icons.picture_as_pdf_outlined),
+        icon: const ZIcon(Icons.picture_as_pdf_outlined),
         label: Text(tr(busy ? 'Готовим…' : 'Скачать PDF')),
       );
 }

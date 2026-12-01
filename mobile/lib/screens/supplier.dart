@@ -53,7 +53,7 @@ class _SupplierOrdersState extends State<SupplierOrders> {
   Widget build(BuildContext context) {
     final z = zk(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Заказы')), actions: [viewBtn('orders', () => setState(() {}), def: 'list'), const BellButton()]),
+      appBar: AppBar(title: Text(tr('Заказы')), actions: [const BellButton(), viewBtn('orders', () => setState(() {}), def: 'list')]),
       body: Column(children: [
         pendingBanner(context, 'supplier', app.co),
         Expanded(child: Loader<({List<int> counts, List<J> items, int total})>(
@@ -81,7 +81,7 @@ class _SupplierOrdersState extends State<SupplierOrders> {
 /// Карточка заказа в списке поставщика. grid — компактная плитка для вида «блоками».
 Widget oCard(BuildContext context, J o, Zk z, bool grid) => ZCard(
       padding: EdgeInsets.all(grid ? 12 : 14),
-      border: o['status'] == 'new' ? (o['urgent'] == true ? z.warn : z.blue.withValues(alpha: .5)) : null,
+      border: o['status'] == 'new' ? (o['urgent'] == true ? z.urgent : z.green) : null,
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SupplierOrderScreen('${o['id']}'))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (grid) ...[Muted('№ ${orderNo(o['number'])}', size: 13), const Gap(4), Align(alignment: Alignment.centerLeft, child: orderPill(o))] else Row(children: [Expanded(child: Muted('№ ${orderNo(o['number'])}', size: 13)), orderPill(o)]),
@@ -100,7 +100,7 @@ Widget oCard(BuildContext context, J o, Zk z, bool grid) => ZCard(
         if (o['status'] == 'in_work') ...[
           const Gap(6),
           Row(children: [
-            Icon(Icons.local_shipping_outlined, size: 16, color: '${o['courier'] ?? ''}'.isEmpty ? z.red : z.green),
+            ZIcon(Icons.local_shipping_outlined, size: 16, color: '${o['courier'] ?? ''}'.isEmpty ? z.red : z.green),
             const Gap(6),
             Flexible(child: Text('${o['courier'] ?? ''}'.isEmpty ? tr('Доставщик не назначен') : shortName(o['courier_name']), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: '${o['courier'] ?? ''}'.isEmpty ? z.red : z.green))),
           ]),
@@ -162,7 +162,7 @@ class _SupplierOrderScreenState extends State<SupplierOrderScreen> {
               leading: Avatar('${cr['name']}', size: 40),
               title: Text('${cr['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text((busyMap[cr['id']] ?? 0) > 0 ? '${tr('В работе')}: ${busyMap[cr['id']]}' : tr('Свободен')),
-              trailing: curId == cr['id'] ? Icon(Icons.check_circle, color: zk(c).green) : null,
+              trailing: curId == cr['id'] ? ZIcon(Icons.check_circle, color: zk(c).green) : null,
               onTap: () async {
                 if (o['status'] == 'new') {
                   setState(() => pickCourier = '${cr['id']}');
@@ -246,7 +246,7 @@ class _SupplierOrderScreenState extends State<SupplierOrderScreen> {
           if (edit) TextButton(onPressed: () => assign(o, reload), child: Text(tr('Изменить'))),
         ])
       else if (edit)
-        OutlinedButton.icon(onPressed: () => assign(o, reload), icon: const Icon(Icons.local_shipping_outlined), label: Text(tr('Выбрать доставщика')))
+        OutlinedButton.icon(onPressed: () => assign(o, reload), icon: const ZIcon(Icons.local_shipping_outlined), label: Text(tr('Выбрать доставщика')))
       else
         Muted(tr('Не указан')),
     ]));
@@ -266,7 +266,7 @@ class _SupplierOrderScreenState extends State<SupplierOrderScreen> {
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(color: z.warn, borderRadius: BorderRadius.circular(14)),
             child: Row(children: [
-              const Icon(Icons.local_fire_department, color: Colors.white),
+              const ZIcon(Icons.local_fire_department, color: Colors.white),
               const Gap(10),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(tr('СРОЧНО'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
@@ -316,7 +316,7 @@ class _SupplierOrderScreenState extends State<SupplierOrderScreen> {
           kids.add(courierBlock(o, 'Доставщик', true, reload));
           kids.add(Bold(tr('Накладная'), size: 16));
           kids.add(InvoiceBlock(o));
-          if ('${o['courier'] ?? ''}'.isEmpty) bar = FilledButton.icon(onPressed: () => assign(o, reload), icon: const Icon(Icons.local_shipping_outlined), label: Text(tr('Назначить доставщика')));
+          if ('${o['courier'] ?? ''}'.isEmpty) bar = FilledButton.icon(onPressed: () => assign(o, reload), icon: const ZIcon(Icons.local_shipping_outlined), label: Text(tr('Назначить доставщика')));
         } else if (st == 'rejected') {
           final r = rejectText(o);
           kids.add(InfoLine(Icons.close, '${tr(r.admin ? 'Отменён Zakup.KG:' : 'Отклонён:')} ${r.text}', kind: 'red'));
@@ -385,10 +385,10 @@ class _SupplierProductsState extends State<SupplierProducts> {
     final grid = (prefs.getString('zk-v-products') ?? 'list') == 'grid';
     return Scaffold(
       appBar: AppBar(title: Text(tr('Товары')), actions: [viewBtn('products', () => setState(() {})), const BellButton()]),
-      floatingActionButton: FloatingActionButton.extended(onPressed: add, icon: const Icon(Icons.add), label: Text(tr('Добавить товар'))),
+      floatingActionButton: FloatingActionButton.extended(onPressed: add, icon: const ZIcon(Icons.add), label: Text(tr('Добавить товар'))),
       body: Column(children: [
         pendingBanner(context, 'supplier', app.co),
-        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 10), child: TextField(controller: search, onChanged: (_) => _t = debounce(_t, () => setState(() { page = 1; _k++; })), decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr('Название или штрихкод'), isDense: true))),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 10), child: TextField(controller: search, onChanged: (_) => _t = debounce(_t, () => setState(() { page = 1; _k++; })), decoration: searchDeco(context, tr('Название или штрихкод')))),
         Expanded(child: Loader<({List<J> items, int total})>(
           keyValue: _k,
           load: load,
@@ -520,7 +520,7 @@ class _ProductEditorState extends State<ProductEditor> {
         if (p != null)
           IconButton(
             tooltip: tr('Удалить'),
-            icon: Icon(Icons.delete_outline, color: z.red),
+            icon: ZIcon(Icons.delete_outline, color: z.red),
             onPressed: () => confirmSheet(context, tr('Удалить товар?'), tr('Товар пропадёт из каталога. В прошлых заказах он останется.'), tr('Удалить'), () async {
               final ok = await act(() => pb.collection('products').update(widget.id!, body: {'archived': true, 'in_stock': false}), tr('Товар удалён'));
               if (ok && context.mounted) Navigator.pop(context);
@@ -545,14 +545,14 @@ class _ProductEditorState extends State<ProductEditor> {
                     child: photos[i].file != null ? Image.memory(Uint8List.fromList(_bytes[photos[i].file!.path]!), fit: BoxFit.cover) : Image.network(photos[i].url, fit: BoxFit.cover),
                   ),
                   if (i == 0) Positioned(left: 4, bottom: 4, child: Pill('Главное', 'in')),
-                  Positioned(right: 0, top: 0, child: IconButton(visualDensity: VisualDensity.compact, style: IconButton.styleFrom(backgroundColor: Colors.black54), icon: const Icon(Icons.close, size: 16, color: Colors.white), onPressed: () => setState(() => photos.removeAt(i)))),
+                  Positioned(right: 0, top: 0, child: IconButton(visualDensity: VisualDensity.compact, style: IconButton.styleFrom(backgroundColor: Colors.black54), icon: const ZIcon(Icons.close, size: 16, color: Colors.white), onPressed: () => setState(() => photos.removeAt(i)))),
                 ]),
               ),
             if (photos.length < 5)
               InkWell(
                 onTap: addPhotos,
                 borderRadius: BorderRadius.circular(12),
-                child: Container(width: 96, height: 96, decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: z.green, width: 1.5)), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.photo_camera_outlined, color: z.green), Text(tr(photos.isEmpty ? 'Добавить' : 'Ещё фото'), style: TextStyle(color: z.green, fontWeight: FontWeight.w700, fontSize: 12))])),
+                child: Container(width: 96, height: 96, decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: z.green, width: 1.5)), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [ZIcon(Icons.photo_camera_outlined, color: z.green), Text(tr(photos.isEmpty ? 'Добавить' : 'Ещё фото'), style: TextStyle(color: z.green, fontWeight: FontWeight.w700, fontSize: 12))])),
               ),
           ]),
         ),
@@ -567,7 +567,7 @@ class _ProductEditorState extends State<ProductEditor> {
             hintText: 'EAN-13',
             suffixIcon: IconButton(
               tooltip: tr('Сканировать штрихкод'),
-              icon: const Icon(Icons.qr_code_scanner),
+              icon: const ZIcon(Icons.document_scanner_outlined),
               onPressed: () async {
                 final v = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const ScanScreen.barcode(hint: 'Наведите камеру на штрихкод товара')));
                 if (v == null || !mounted) return;
@@ -661,19 +661,19 @@ class _CouriersScreenState extends State<CouriersScreen> {
       child: Scaffold(
       appBar: selMode
           ? AppBar(
-              leading: IconButton(tooltip: tr('Отмена'), icon: const Icon(Icons.close), onPressed: stopSel),
+              leading: IconButton(tooltip: tr('Отмена'), icon: const ZIcon(Icons.close), onPressed: stopSel),
               title: Text(sel.isEmpty ? tr('Отметьте, кого удалить') : '${tr('Выбрано')}: ${sel.length}'),
-              actions: [IconButton(tooltip: tr('Удалить'), icon: Icon(Icons.delete_outline, color: sel.isEmpty ? null : z.red), onPressed: sel.isEmpty ? null : deleteSelected)],
+              actions: [IconButton(tooltip: tr('Удалить'), icon: ZIcon(Icons.delete_outline, color: sel.isEmpty ? null : z.red), onPressed: sel.isEmpty ? null : deleteSelected)],
             )
           : AppBar(title: Text(tr('Доставщики')), actions: const [BellButton()]),
       floatingActionButton: selMode ? null : FloatingActionButton.extended(
         onPressed: () { if (!app.working) return toast(tr('Доставщиков можно добавлять после проверки компании')); courierForm(context, null, () => setState(() => _k++)); },
-        icon: const Icon(Icons.person_add_alt_1),
+        icon: const ZIcon(Icons.person_add_alt_1),
         label: Text(tr('Добавить')),
       ),
       body: Column(children: [
         pendingBanner(context, 'supplier', app.co),
-        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 10), child: TextField(controller: search, onChanged: (_) => setState(() {}), decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr('Поиск'), isDense: true))),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 10), child: TextField(controller: search, onChanged: (_) => setState(() {}), decoration: searchDeco(context, tr('Поиск')))),
         Expanded(child: Loader<(List<J>, Map<String, int>)>(
           keyValue: _k,
           load: load,
@@ -701,7 +701,7 @@ class _CouriersScreenState extends State<CouriersScreen> {
                         Muted(fmtPhone(c['phone'])),
                         Text((d.$2[c['id']] ?? 0) > 0 ? '${tr('В работе')}: ${d.$2[c['id']]}' : tr('Нет заказов в работе'), style: TextStyle(fontSize: 12, color: (d.$2[c['id']] ?? 0) > 0 ? z.green : z.muted, fontWeight: (d.$2[c['id']] ?? 0) > 0 ? FontWeight.w700 : FontWeight.w500)),
                       ])),
-                      if (!selMode) const Icon(Icons.chevron_right),
+                      if (!selMode) const ZIcon(Icons.chevron_right),
                     ]),
                   ),
               ], 10),
@@ -722,11 +722,11 @@ void courierForm(BuildContext context, J? c, VoidCallback done) {
     var busy = false;
     return StatefulBuilder(builder: (s, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SheetTitle(tr(c != null ? 'Данные доставщика' : 'Новый доставщик')),
-          TextField(controller: name, decoration: InputDecoration(prefixIcon: const Icon(Icons.person_outline), labelText: tr('ФИО'), hintText: tr('Например: Азамат Жумабеков'))),
+          TextField(controller: name, decoration: InputDecoration(prefixIcon: const ZIcon(Icons.person_outline), labelText: tr('ФИО'), hintText: tr('Например: Азамат Жумабеков'))),
           const Gap(10),
           phoneField(phone, hint: 'Телефон (логин)'),
           const Gap(10),
-          TextField(controller: pw, decoration: InputDecoration(prefixIcon: const Icon(Icons.lock_outline), labelText: tr(c != null ? 'Новый пароль' : 'Пароль для входа'), hintText: tr(c != null ? 'Без изменений' : 'Не меньше 8 символов'))),
+          TextField(controller: pw, decoration: InputDecoration(prefixIcon: const ZIcon(Icons.lock_outline), labelText: tr(c != null ? 'Новый пароль' : 'Пароль для входа'), hintText: tr(c != null ? 'Без изменений' : 'Не меньше 8 символов'))),
           if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: TextStyle(color: zk(s).red, fontWeight: FontWeight.w700))),
           const Gap(12),
           FilledButton(
@@ -785,10 +785,10 @@ class _CourierDetailState extends State<CourierDetail> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(tr('Доставщик')), actions: [
-          IconButton(tooltip: tr('Изменить'), icon: const Icon(Icons.edit_outlined), onPressed: () => courierForm(context, c, () async { final r = await pb.collection('users').getOne('${c['id']}'); setState(() { c = r.toJson(); _k++; }); })),
+          IconButton(tooltip: tr('Изменить'), icon: const ZIcon(Icons.edit_outlined), onPressed: () => courierForm(context, c, () async { final r = await pb.collection('users').getOne('${c['id']}'); setState(() { c = r.toJson(); _k++; }); })),
           IconButton(
             tooltip: tr('Удалить'),
-            icon: Icon(Icons.delete_outline, color: zk(context).red),
+            icon: ZIcon(Icons.delete_outline, color: zk(context).red),
             onPressed: () => confirmSheet(context, tr('Удалить доставщика?'), '${c['name']}', tr('Удалить'), () async {
               final ok = await act(() => pb.collection('users').delete('${c['id']}'), tr('Доставщик удалён'));
               if (ok && context.mounted) Navigator.pop(context);
@@ -929,7 +929,7 @@ class _ReportScreenState extends State<ReportScreen> {
                   toast('${tr('Не удалось сделать Excel')}: ${errText(e)}', bad: true);
                 }
               },
-              icon: const Icon(Icons.table_view_outlined),
+              icon: const ZIcon(Icons.table_view_outlined),
               label: Text(tr('Скачать Excel')),
             ),
           ]),

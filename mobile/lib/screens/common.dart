@@ -73,7 +73,7 @@ class ProfileScreen extends StatelessWidget {
               Row(children: [
                 GestureDetector(onTap: () => pickAvatar(context).then((_) => reload()), child: Stack(children: [
                   Avatar('${courier ? me['name'] : co['name']}', url: av, size: 64),
-                  Positioned(right: 0, bottom: 0, child: CircleAvatar(radius: 11, backgroundColor: z.green, child: const Icon(Icons.edit, size: 13, color: Colors.white))),
+                  Positioned(right: 0, bottom: 0, child: CircleAvatar(radius: 11, backgroundColor: z.green, child: const ZIcon(Icons.edit, size: 13, color: Colors.white))),
                 ])),
                 const Gap(14),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -87,7 +87,7 @@ class ProfileScreen extends StatelessWidget {
                   Expanded(child: Bold(tr(courier ? 'Данные' : 'Реквизиты'), size: 16)),
                   if (d.req?['status'] == 'new') const Pill('На проверке', 'amber'),
                   if (d.req?['status'] == 'rejected' && DateTime.now().difference(toDate(d.req!['updated']) ?? DateTime(2000)).inDays < 7) const Pill('Изменения отклонены', 'out'),
-                  if (!courier) IconButton(tooltip: tr('Редактировать данные'), icon: const Icon(Icons.edit_outlined, size: 20), onPressed: () => editData(context, d.req, reload)),
+                  if (!courier) IconButton(tooltip: tr('Редактировать данные'), icon: const ZIcon(Icons.edit_outlined, size: 20), onPressed: () => editData(context, d.req, reload)),
                 ]),
                 if (!courier) KV(tr('ИНН'), '${co['inn'] ?? ''}'),
                 KV(tr(courier ? 'Поставщик' : app.role == 'shop' ? 'Адрес магазина' : 'Адрес склада'), '${courier ? co['name'] ?? '' : co['address'] ?? ''}'),
@@ -104,7 +104,7 @@ class ProfileScreen extends StatelessWidget {
               ])),
               const Gap(14),
               ZCard(padding: EdgeInsets.zero, child: ListTile(
-                leading: Icon(Icons.logout, color: z.red),
+                leading: ZIcon(Icons.logout, color: z.red),
                 title: Text(tr('Выйти'), style: TextStyle(color: z.red, fontWeight: FontWeight.w700)),
                 onTap: () => confirmSheet(context, tr('Выйти из аккаунта?'), '', tr('Выйти'), () async { app.logout(); return true; }, danger: true),
               )),
@@ -116,9 +116,9 @@ class ProfileScreen extends StatelessWidget {
   }
 
   Widget _li(BuildContext c, IconData i, String t, VoidCallback onTap, {String? trail}) => ListTile(
-        leading: Icon(i, color: zk(c).green),
+        leading: ZIcon(i, color: zk(c).green),
         title: Text(tr(t), style: const TextStyle(fontWeight: FontWeight.w700)),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [if (trail != null) Muted(trail, size: 14), const Icon(Icons.chevron_right)]),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [if (trail != null) Muted(trail, size: 14), const ZIcon(Icons.chevron_right)]),
         onTap: onTap,
       );
 }
@@ -158,13 +158,13 @@ void editData(BuildContext context, J? r, VoidCallback done) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SheetTitle(tr('Редактировать данные')),
         if (r != null && r['status'] == 'rejected' && '${r['reject_reason'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: InfoLine(Icons.close, '${tr('Прошлый запрос отклонён')}: ${r['reject_reason']}', kind: 'red')),
-        TextField(controller: name, onChanged: (_) => set(() {}), decoration: InputDecoration(prefixIcon: const Icon(Icons.storefront_outlined), hintText: tr('Название'))),
+        TextField(controller: name, onChanged: (_) => set(() {}), decoration: InputDecoration(prefixIcon: const ZIcon(Icons.storefront_outlined), hintText: tr('Название'))),
         const Gap(10),
-        TextField(controller: inn, onChanged: (_) => set(() {}), keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(14)], decoration: InputDecoration(prefixIcon: const Icon(Icons.badge_outlined), hintText: tr('ИНН / ПИН (14 цифр)'))),
+        TextField(controller: inn, onChanged: (_) => set(() {}), keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(14)], decoration: InputDecoration(prefixIcon: const ZIcon(Icons.badge_outlined), hintText: tr('ИНН / ПИН (14 цифр)'))),
         const Gap(10),
-        TextField(controller: addr, onChanged: (_) => set(() {}), decoration: InputDecoration(prefixIcon: const Icon(Icons.place_outlined), hintText: tr('Адрес'))),
+        TextField(controller: addr, onChanged: (_) => set(() {}), decoration: InputDecoration(prefixIcon: const ZIcon(Icons.place_outlined), hintText: tr('Адрес'))),
         const Gap(10),
-        TextField(controller: phone, onChanged: (_) => set(() {}), keyboardType: TextInputType.phone, inputFormatters: [PhoneMask()], decoration: InputDecoration(prefixIcon: const Icon(Icons.phone_outlined), prefixText: '+996 ', hintText: tr('Номер телефона'))),
+        TextField(controller: phone, onChanged: (_) => set(() {}), keyboardType: TextInputType.phone, inputFormatters: [PhoneMask()], decoration: InputDecoration(prefixIcon: const ZIcon(Icons.phone_outlined), prefixText: '+996 ', hintText: tr('Номер телефона'))),
         if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: TextStyle(color: zk(c).red, fontWeight: FontWeight.w700))),
         const Gap(12),
         FilledButton(
@@ -195,11 +195,11 @@ void supportSheet(BuildContext context) {
         SheetTitle(tr('Служба поддержки')),
         Muted(tr('Ежедневно с 9:00 до 21:00'), align: TextAlign.center),
         const Gap(14),
-        FilledButton.icon(onPressed: () { Navigator.pop(c); push(context, const SupportScreen()); }, icon: const Icon(Icons.chat_bubble_outline), label: Text(tr('Написать в чат поддержки'))),
+        FilledButton.icon(onPressed: () { Navigator.pop(c); push(context, const SupportScreen()); }, icon: const ZIcon(Icons.chat_bubble_outline), label: Text(tr('Написать в чат поддержки'))),
         const Gap(8),
-        OutlinedButton.icon(onPressed: () => launchUrl(Uri.parse('https://wa.me/996$d?text=${Uri.encodeComponent('Здравствуйте! Вопрос по Zakup.KG')}'), mode: LaunchMode.externalApplication), icon: const Icon(Icons.chat), label: Text(tr('Написать в WhatsApp'))),
+        OutlinedButton.icon(onPressed: () => launchUrl(Uri.parse('https://wa.me/996$d?text=${Uri.encodeComponent('Здравствуйте! Вопрос по Zakup.KG')}'), mode: LaunchMode.externalApplication), icon: const ZIcon(Icons.chat), label: Text(tr('Написать в WhatsApp'))),
         const Gap(8),
-        OutlinedButton.icon(onPressed: () => launchUrl(Uri.parse('tel:+996$d')), icon: const Icon(Icons.call), label: Text('${tr('Позвонить')} ${fmtPhone(SUPPORT_PHONE)}')),
+        OutlinedButton.icon(onPressed: () => launchUrl(Uri.parse('tel:+996$d')), icon: const ZIcon(Icons.call), label: Text('${tr('Позвонить')} ${fmtPhone(SUPPORT_PHONE)}')),
         const Gap(8),
         OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(tr('Закрыть'))),
       ]));
@@ -292,7 +292,7 @@ class _SupportScreenState extends State<SupportScreen> {
                 child: Row(children: [
                   Expanded(child: TextField(controller: text, minLines: 1, maxLines: 4, decoration: InputDecoration(hintText: tr(ts.any((t) => t['status'] == 'open') ? 'Сообщение' : 'Опишите вопрос')))),
                   const SizedBox(width: 8),
-                  IconButton.filled(onPressed: busy ? null : () => send(reload), icon: const Icon(Icons.send)),
+                  IconButton.filled(onPressed: busy ? null : () => send(reload), icon: const ZIcon(Icons.send)),
                 ]),
               ),
             ),
@@ -351,7 +351,7 @@ class NotificationsScreen extends StatelessWidget {
                       }
                     },
                     child: Row(children: [
-                      CircleAvatar(backgroundColor: n['read'] == true ? z.soft : z.greenBg, child: Icon(N_IC[n['kind']] ?? Icons.notifications_none, color: n['read'] == true ? z.muted : z.green, size: 20)),
+                      CircleAvatar(backgroundColor: n['read'] == true ? z.soft : z.greenBg, child: ZIcon(N_IC[n['kind']] ?? Icons.notifications_none, color: n['read'] == true ? z.muted : z.green, size: 20)),
                       const Gap(12),
                       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text('${n['text']}', style: TextStyle(fontWeight: n['read'] == true ? FontWeight.w500 : FontWeight.w800, fontSize: 14)),
@@ -444,7 +444,7 @@ class InvoicesScreen extends StatelessWidget {
                     padding: const EdgeInsets.all(12),
                     onTap: () => push(context, InvoiceScreen('${o['id']}')),
                     child: Row(children: [
-                      Container(width: 46, height: 46, decoration: BoxDecoration(color: z.greenBg, borderRadius: BorderRadius.circular(12)), child: Icon(Icons.picture_as_pdf_outlined, color: z.green)),
+                      Container(width: 46, height: 46, decoration: BoxDecoration(color: z.greenBg, borderRadius: BorderRadius.circular(12)), child: ZIcon(Icons.picture_as_pdf_outlined, color: z.green)),
                       const Gap(12),
                       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Bold('№ ${orderNo(o['number'])}, ${app.role == 'shop' ? supOf(o)['name'] : shopOf(o)['name']}', size: 14, maxLines: 1),
@@ -541,7 +541,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ])),
             const Gap(14),
             ZCard(padding: EdgeInsets.zero, child: ListTile(
-              leading: const Icon(Icons.dns_outlined),
+              leading: const ZIcon(Icons.dns_outlined),
               title: Text(tr('Сервер'), style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(serverURL()),
               trailing: TextButton(onPressed: () => serverSheet(context), child: Text(tr('Сменить сервер'))),
