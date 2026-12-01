@@ -1,7 +1,7 @@
 // Общие экраны для всех ролей: строки заказа и накладная, уведомления, профиль, долги, поддержка, настройки, документы.
 import {
   pb, S, R, $, $$, esc, fmt, toast, sheet, closeSheet, go, push, back, nav, renderNav, store, errText, act,
-  items, lineSum, qtyText, orderNo, toDate, dm, dmy, hm, ago, shopOf, supOf, prodPhoto, zimg, emptyBox, loadingBox, errorBox,
+  items, lineSum, qtyText, orderNo, toDate, isoOf, addDays, dayDiff, dm, dmy, hm, ago, shopOf, supOf, prodPhoto, zimg, emptyBox, loadingBox, errorBox,
   fmtPhone, ph9, phoneMask, fullPhone, initials, photoURL, loadScript, download, posWord, plural, ORDER_EXPAND
 } from './core.js';
 import { loadDocs, docHTML, DOC_KINDS } from './auth.js';
@@ -21,24 +21,43 @@ export function itemRows(o, edit, out) {
 }
 export const liveItems = (o, out) => items(o).filter(l => !(out && out.has(l.id)));
 export const liveSum = (o, out) => liveItems(o, out).reduce((s, l) => s + lineSum(l), 0);
-// Способ оплаты: now — сразу при получении, defer — в отсрочку на срок поставщика
-export const deferDays = o => +(supOf(o).payment_defer_days || 0);
-export function payWay(o) {
-  if (o.payment !== 'defer') return 'Сразу при получении';
-  const d = deferDays(o);
-  return 'В отсрочку' + (d ? ' на ' + d + ' дн.' : '');
+// Способ оплаты: now — сразу при получении, defer — в отсрочку.
+// Условия отсрочки общие для Zakup.KG: 15 календарных дней с доставки. При просрочке — 1% от суммы заказа
+// (PENALTY_EVERY: 1 — за каждый день просрочки, 0 — один раз, N — за каждые N дней). Погасить можно раньше срока.
+export const DEFER_DAYS = 15, PENALTY_PCT = 1, PENALTY_EVERY = 1;
+export const DEFER_TERMS = 'Отсрочка ' + DEFER_DAYS + ' календарных дней с доставки. При просрочке начисляется ' + PENALTY_PCT + '% от суммы заказа' +
+  (PENALTY_EVERY === 1 ? ' за каждый день' : PENALTY_EVERY > 1 ? ' за каждые ' + PENALTY_EVERY + ' дней' : '') + '. Долг можно погасить досрочно.';
+export const payWay = o => o.payment === 'defer' ? 'В отсрочку на ' + DEFER_DAYS + ' дн.' : 'Сразу при получении';
+// Срок оплаты (ГГГГ-ММ-ДД) — дата доставки плюс 15 дней
+export const dueISO = o => o.payment === 'defer' && o.delivered_at ? addDays(isoOf(o.delivered_at), DEFER_DAYS) : '';
+export const payDue = o => { const d = dueISO(o); return d ? dm(d) : ''; };
+// Дней просрочки (0, если срок не прошёл или заказ оплачен)
+export function overdueDays(o) {
+  const d = dueISO(o); if (!d || o.paid || o.status !== 'delivered') return 0;
+  return Math.max(0, -dayDiff(d));
 }
-// Срок оплаты в отсрочку: дата доставки плюс дни отсрочки поставщика
-export function payDue(o) {
-  if (o.payment !== 'defer' || !o.delivered_at || !deferDays(o)) return '';
-  return dm(new Date(toDate(o.delivered_at).getTime() + deferDays(o) * 864e5).toISOString());
+export function penalty(o) {
+  const n = overdueDays(o); if (!n) return 0;
+  const times = PENALTY_EVERY === 0 ? 1 : Math.ceil(n / PENALTY_EVERY);
+  return Math.round((+o.total || 0) * PENALTY_PCT / 100 * times);
+}
+export const owed = o => (+o.total || 0) + penalty(o);
+// Строки «срок / просрочка / пеня / итого» для долга в отсрочку
+function debtLines(o) {
+  if (o.payment !== 'defer' || o.paid || o.status !== 'delivered') return '';
+  const n = overdueDays(o), pen = penalty(o);
+  const due = 'до ' + payDue(o) + (n ? '' : dayDiff(dueISO(o)) === 0 ? ', сегодня' : ', осталось ' + dayDiff(dueISO(o)) + ' дн.');
+  return '<div class="kv"><span>Срок оплаты</span><span>' + due + '</span></div>' +
+    (n ? '<div class="kv"><span>Просрочка</span><span style="color:var(--red)">' + n + ' дн., пеня ' + fmt(pen) + ' с</span></div>' : '') +
+    '<div class="kv"><span>Итого к оплате</span><span>' + fmt(owed(o)) + ' с</span></div>';
 }
 export function payBlock(o, edit) {
   if (o.status !== 'in_work' && o.status !== 'delivered') return '<div class="between small"><span class="muted">Оплата</span><span class="bold">' + payWay(o) + '</span></div>';
-  const paid = o.paid, due = payDue(o);
-  return '<div class="pay-row"><span class="grow"><span class="small muted">Оплата: ' + payWay(o).toLowerCase() + '</span><span class="bold">' + (paid ? 'Оплачен' + (o.paid_at ? ', ' + dm(o.paid_at) : '') : o.status === 'delivered' ? 'Не оплачен' + (due ? ', срок до ' + due : '') : payWay(o)) + '</span></span>' +
-    (paid ? '<span class="pill in">Оплачен</span>' : o.status === 'delivered' ? '<span class="pill debt">Долг</span>' : '') +
-    (edit && o.status === 'delivered' ? '<button type="button" class="linkbtn" data-pay="' + o.id + '">' + (paid ? 'Отменить' : 'Оплачен') + '</button>' : '') + '</div>';
+  const paid = o.paid, late = overdueDays(o);
+  return '<div class="pay-row"><span class="grow"><span class="small muted">Оплата: ' + payWay(o).toLowerCase() + '</span><span class="bold">' + (paid ? 'Оплачен' + (o.paid_at ? ', ' + dm(o.paid_at) : '') : o.status === 'delivered' ? 'Не оплачен' : payWay(o)) + '</span></span>' +
+    (paid ? '<span class="pill in">Оплачен</span>' : o.status === 'delivered' ? '<span class="pill debt">' + (late ? 'Просрочен' : 'Долг') + '</span>' : '') +
+    (edit && o.status === 'delivered' ? '<button type="button" class="linkbtn" data-pay="' + o.id + '">' + (paid ? 'Отменить' : 'Оплачен') + '</button>' : '') + '</div>' +
+    debtLines(o) + (o.payment === 'defer' && !paid ? '<span class="xs muted">' + DEFER_TERMS + '</span>' : '');
 }
 export async function togglePay(o) {
   const ok = await act(() => pb.collection('orders').update(o.id, { paid: !o.paid }), o.paid ? 'Оплата отменена' : 'Отмечено: оплачен');
@@ -163,6 +182,7 @@ export async function renderProfile() {
   $('#pr-phone-row').hidden = false;
   $('#pr-edit').hidden = courier;
   $('#pr-debts').hidden = courier; $('#pr-report').hidden = S.role !== 'supplier';
+  $$('[data-side-dup]').forEach(b => b.classList.toggle('side-dup', S.role === 'supplier'));
   $('#pr-req-h').textContent = courier ? 'Данные' : 'Реквизиты';
   renderNav();
   // Счётчики и статус запроса на изменение — после отрисовки
@@ -257,11 +277,12 @@ async function renderDebts() {
   try {
     const list = await pb.collection('orders').getFullList({ filter: "status = 'delivered' && paid = false", sort: 'delivered_at', expand: 'shop,supplier' });
     const g = {};
-    list.forEach(o => { const c = S.role === 'shop' ? supOf(o) : shopOf(o), k = c.id || '?'; (g[k] = g[k] || { name: c.name || '—', list: [], sum: 0 }); g[k].list.push(o); g[k].sum += +o.total || 0; });
-    const gs = Object.values(g).sort((a, b) => b.sum - a.sum), total = gs.reduce((a, x) => a + x.sum, 0);
-    box.innerHTML = '<div class="kpi rise"><span class="small muted">' + (S.role === 'shop' ? 'Вы должны' : 'Вам должны') + '</span><b>' + fmt(total) + ' с</b></div>' +
+    list.forEach(o => { const c = S.role === 'shop' ? supOf(o) : shopOf(o), k = c.id || '?'; (g[k] = g[k] || { name: c.name || '—', list: [], sum: 0 }); g[k].list.push(o); g[k].sum += owed(o); });
+    const gs = Object.values(g).sort((a, b) => b.sum - a.sum), total = gs.reduce((a, x) => a + x.sum, 0), pens = list.reduce((a, o) => a + penalty(o), 0);
+    box.innerHTML = '<div class="kpi rise"><span class="small muted">' + (S.role === 'shop' ? 'Вы должны' : 'Вам должны') + '</span><b>' + fmt(total) + ' с</b>' + (pens ? '<span class="xs muted">в том числе пеня за просрочку ' + fmt(pens) + ' с</span>' : '') + '</div>' +
       (gs.length ? gs.map(x => '<div class="card rise" style="gap:4px"><div class="between"><span class="bold" style="font-size:16px">' + esc(x.name) + '</span><span class="bold" style="color:var(--red)">' + fmt(x.sum) + ' с</span></div>' +
-        x.list.map(o => '<div class="pay-row" style="padding:8px 0;border-top:1px solid var(--line)"><span class="grow"><span class="bold small">№ ' + orderNo(o.number) + '</span><span class="xs muted">доставлен ' + dmy(o.delivered_at) + (o.payment === 'defer' ? ', в отсрочку' + (payDue(o) ? ' до ' + payDue(o) : '') : '') + '</span></span><span class="small bold">' + fmt(o.total) + ' с</span>' +
+        x.list.map(o => '<div class="pay-row" style="padding:8px 0;border-top:1px solid var(--line)"><span class="grow"><span class="bold small">№ ' + orderNo(o.number) + '</span><span class="xs muted">доставлен ' + dmy(o.delivered_at) + (o.payment === 'defer' ? ', в отсрочку до ' + payDue(o) : '') + '</span>' +
+          (overdueDays(o) ? '<span class="xs bold" style="color:var(--red)">Просрочка ' + overdueDays(o) + ' дн., пеня ' + fmt(penalty(o)) + ' с</span>' : '') + '</span><span class="small bold">' + fmt(owed(o)) + ' с</span>' +
           (S.role === 'supplier' ? '<button type="button" class="linkbtn" data-dpay="' + o.id + '">Оплачен</button>' : '') + '</div>').join('') + '</div>').join('')
         : emptyBox('i-wallet', 'Долгов нет'));
   } catch (ex) { box.innerHTML = errorBox(ex); }
@@ -269,6 +290,7 @@ async function renderDebts() {
 R.renderDebts = renderDebts;
 R.tab_debts = renderDebts;
 R.tab_invoices = () => renderInvoices();
+R.tab_report = () => R.renderReport && R.renderReport();
 $('#db-body').addEventListener('click', async e => {
   const b = e.target.closest('[data-dpay]'); if (!b) return;
   b.disabled = true;

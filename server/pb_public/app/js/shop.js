@@ -4,7 +4,7 @@ import {
   items, orderNo, dm, dmy, hm, ago, todayISO, dateValue, supOf, pillOf, rejectText, ORDER_EXPAND, newId,
   TYPE, volText, nameVol, prodPhoto, zimg, emptyBox, loadingBox, errorBox, moreBtn, view, plural, posWord, callBtns, catName
 } from './core.js';
-import { itemRows, payBlock, invoiceCard, invButtons, prepareInv, hasInvoice } from './common.js';
+import { DEFER_TERMS, itemRows, payBlock, invoiceCard, invButtons, prepareInv, hasInvoice } from './common.js';
 import { flag } from './auth.js';
 
 const NEW_DAYS = 14;   // «Новинка» — товар добавлен за последние 14 дней
@@ -187,7 +187,7 @@ async function renderCart() {
       '<span class="cart-ctl">' + (flag('urgent_orders') && !off ? '<label class="urg-mini' + (c.urgent ? ' on' : '') + '"><svg class="ic"><use href="#i-fire"/></svg>СРОЧНО<input type="checkbox" data-curg="' + i + '"' + (c.urgent ? ' checked' : '') + ' aria-label="Срочно"></label>' : '') +
       (off ? '' : '<span class="stepper sm"><button type="button" data-cq="' + i + ':-1" aria-label="Меньше"' + (c.q > 1 ? '' : ' disabled') + '>−</button><input class="qin" type="number" min="1" value="' + c.q + '" data-cin="' + i + '" aria-label="Количество"><button type="button" data-cq="' + i + ':1" aria-label="Больше">+</button></span>') +
       '<button type="button" class="eye" data-cdel="' + i + '" aria-label="Удалить"><svg class="ic"><use href="#i-trash"/></svg></button></span></div>';
-  }).join('') + '</div>' + payCard(cart.filter(ok));
+  }).join('') + '</div>' + payCard();
   const live = cart.filter(ok), total = live.reduce((s, c) => s + S.prod[c.pid].price * c.q, 0);
   const nSup = new Set(live.map(c => S.prod[c.pid].supplier)).size;
   $('#cart-total').textContent = fmt(total) + ' с';
@@ -196,14 +196,12 @@ async function renderCart() {
   renderNav();
 }
 R.tab_cart = renderCart;
-// Выбор оплаты под списком: сразу или в отсрочку; для отсрочки — срок у каждого поставщика из корзины
-function payCard(live) {
-  const m = payMode(), sups = {};
-  live.forEach(c => { const p = S.prod[c.pid], s = p.expand && p.expand.supplier; if (s) sups[s.id] = s; });
-  const terms = Object.values(sups).map(s => esc(s.name) + ': ' + (s.payment_defer_days ? s.payment_defer_days + ' дн.' : 'срок не указан, уточните у поставщика'));
+// Выбор оплаты под списком: сразу или в отсрочку (условия отсрочки общие для Zakup.KG)
+function payCard() {
+  const m = payMode();
   return '<div class="card" style="gap:10px;padding:12px 14px"><span class="bold">Оплата</span>' +
     '<div class="seg" role="radiogroup" aria-label="Оплата"><button type="button" role="radio" data-paym="now" class="' + (m === 'now' ? 'on' : '') + '" aria-checked="' + (m === 'now') + '">Сразу</button><button type="button" role="radio" data-paym="defer" class="' + (m === 'defer' ? 'on' : '') + '" aria-checked="' + (m === 'defer') + '">В отсрочку</button></div>' +
-    '<span class="xs muted">' + (m === 'now' ? 'Оплата при получении заказа' : 'Срок отсрочки: ' + (terms.join('; ') || 'у поставщика')) + '</span></div>';
+    '<span class="xs muted">' + (m === 'now' ? 'Оплата при получении заказа' : DEFER_TERMS) + '</span></div>';
 }
 $('#cart-body').addEventListener('change', e => {
   const u = e.target.closest('[data-curg]'); if (u) { cart[+u.dataset.curg].urgent = u.checked; saveCart(); renderCart(); toast(u.checked ? 'Срочно, привезти сегодня' : 'Обычный заказ'); return; }

@@ -166,8 +166,8 @@ export function confirmSheet(title, text, okText, cls, onOk) {
 // ---------- Экраны и переходы ----------
 export const nav = { cur: 'a-login', hist: [], tab: null };
 export const TABS = {
-  // invoices и debts — только в левом меню на компьютере; на телефоне они открываются из профиля
-  supplier: { orders: 's-orders', products: 's-products', couriers: 's-couriers', invoices: 's-invoices', debts: 's-debts', profile: 's-profile' },
+  // invoices, debts и report — только в левом меню на компьютере; на телефоне они открываются из профиля
+  supplier: { orders: 's-orders', products: 's-products', couriers: 's-couriers', invoices: 's-invoices', debts: 's-debts', report: 's-report', profile: 's-profile' },
   courier: { corders: 'c-orders', profile: 's-profile' },
   shop: { feed: 'm-feed', catalog: 'm-catalog', cart: 'm-cart', sorders: 'm-orders', profile: 's-profile' }
 };
@@ -196,11 +196,11 @@ export function openTab(t) {
 export function push(id) { go(id, 'push'); }
 
 // ---------- Меню разделов ----------
-// side — левое меню на компьютере: у поставщика там ещё Накладные и Долги
+// side — левое меню на компьютере: у поставщика там ещё Накладные, Долги и Отчёт
 export function navHTML(active, side) {
   const b = S.badges, t = (k, ic, label, badge) => '<button type="button" class="tab' + (k === active ? ' on' : '') + '" data-tabgo="' + k + '"><svg class="ic"><use href="#' + ic + '"/></svg>' + label +
     (badge ? '<span class="badge-n' + (k === 'cart' ? ' green' : '') + '">' + badge + '</span>' : '') + '</button>';
-  if (S.role === 'supplier') return t('orders', 'i-doc', 'Заказы', b.newOrders) + t('products', 'i-box', 'Товары') + t('couriers', 'i-truck', 'Доставщики') + (side ? t('invoices', 'i-pdf', 'Накладные') + t('debts', 'i-wallet', 'Долги') : '') + t('profile', 'i-user', 'Профиль') +
+  if (S.role === 'supplier') return t('orders', 'i-doc', 'Заказы', b.newOrders) + t('products', 'i-box', 'Товары') + t('couriers', 'i-truck', 'Доставщики') + (side ? t('invoices', 'i-pdf', 'Накладные') + t('debts', 'i-wallet', 'Долги') + t('report', 'i-chart', 'Отчёт') : '') + t('profile', 'i-user', 'Профиль') +
     (active !== 'products' ? '' : '<button type="button" class="fab" data-fab aria-label="Добавить товар"><svg class="ic"><use href="#i-add"/></svg></button>');
   if (S.role === 'courier') return t('corders', 'i-doc', 'Заказы', b.work) + t('profile', 'i-user', 'Профиль');
   return t('feed', 'i-feed', 'Лента') + t('catalog', 'i-grid', 'Каталог') + t('cart', 'i-cart', 'Корзина', b.cart) + t('sorders', 'i-doc', 'Заказы') + t('profile', 'i-user', 'Профиль');

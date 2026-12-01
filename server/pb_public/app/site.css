@@ -6,5 +6,5 @@
 .ph-add{cursor:pointer}
 .app.in-auth .screen{left:0!important;right:0!important}
 
-/* Накладные и Долги из левого меню поставщика: открыты как раздел, кнопка «Назад» не нужна */
-@media (min-width:1024px){ .screen.as-tab .top [data-back]{display:none} }
+/* Накладные, Долги и Отчёт из левого меню (в профиле поставщика на компьютере их нет) поставщика: открыты как раздел, кнопка «Назад» не нужна */
+@media (min-width:1024px){ .screen.as-tab .top [data-back]{display:none} .li.side-dup{display:none} }
