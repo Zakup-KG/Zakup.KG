@@ -296,7 +296,7 @@ function renderShopOrder() {
   if (o.status === 'rejected') { const r = rejectText(o); h += '<div class="info-line red rise"><svg class="ic"><use href="#i-x"/></svg>' + (r.admin ? 'Заказ отменён Zakup.KG: ' : 'Поставщик отклонил заказ: ') + esc(r.text) + '</div>'; }
   if (o.status === 'in_work' && o.courier_name) h += '<div class="info-line rise"><svg class="ic"><use href="#i-truck"/></svg>Доставит ' + esc(o.courier_name) + ', поставка ' + dmy(o.delivery_date) + '</div>';
   h += '<div class="card rise" style="gap:10px"><div class="between"><span class="bold" style="font-size:16px">Товары</span><span class="xs muted">' + posWord(items(o).length) + '</span></div>' + itemRows(o) +
-    '<div class="divider"></div><div class="total-row"><span class="bold">Итого</span><span class="price">' + fmt(o.total) + ' с</span></div>' + payBlock(o, false) + '</div>';
+    '<div class="divider"></div><div class="total-row"><span class="bold">Итого</span><span class="price">' + fmt(o.total) + ' с</span></div>' + payBlock(o) + '</div>';
   if (hasInvoice(o)) h += '<div class="card rise" style="padding:4px 16px"><details class="fold first" data-fold="' + o.id + '"' + (openFolds.has(o.id) ? ' open' : '') + '><summary><svg class="ic"><use href="#i-pdf"/></svg>Накладная<svg class="ic chev2"><use href="#i-down"/></svg></summary><div class="fold-in">' +
     invoiceCard(o) + invButtons() + '</div></details></div>';
   $('#mo-body').innerHTML = h;

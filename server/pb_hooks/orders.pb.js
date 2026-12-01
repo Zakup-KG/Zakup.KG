@@ -59,7 +59,7 @@ onRecordUpdateRequest((e) => {
   const r = e.record;
   const old = r.original();
 
-  for (const f of ["shop", "supplier", "number", "total", "urgent", "wanted_date", "payment"]) {
+  for (const f of ["shop", "supplier", "number", "total", "urgent", "wanted_date"]) {
     if (String(r.get(f)) !== String(old.get(f))) {
       throw new BadRequestError("Поле «" + f + "» в заказе менять нельзя.");
     }
@@ -67,6 +67,26 @@ onRecordUpdateRequest((e) => {
 
   const from = old.getString("status");
   const to = r.getString("status");
+
+  // Оплата при доставке отмечает доставщик: заказ «сразу» — оплачен, либо по просьбе магазина — в отсрочку.
+  // Заказ в отсрочку после доставки — долг; погашение отмечает поставщик.
+  const isCourier = e.auth && e.auth.collection().name === "users" && e.auth.getString("role") === "courier";
+  const oldPay = old.getString("payment") || "now";
+  const payChanged = r.getString("payment") !== old.getString("payment");
+  if (payChanged && !(isCourier && from === "in_work" && to === "delivered" && oldPay === "now" && r.getString("payment") === "defer")) {
+    throw new BadRequestError("Отсрочку при доставке может отметить только доставщик.");
+  }
+  const deferred = payChanged;
+  if (isCourier) {
+    if (r.getBool("paid") && r.getString("payment") === "defer") {
+      throw new BadRequestError("Заказ в отсрочку отмечается как долг, не как оплаченный.");
+    }
+    if (r.getBool("paid") !== old.getBool("paid") && !(from === "in_work" && to === "delivered")) {
+      throw new BadRequestError("Доставщик отмечает оплату только при доставке.");
+    }
+    // Заказ «сразу» без отсрочки при доставке считается оплаченным
+    if (from === "in_work" && to === "delivered" && r.getString("payment") !== "defer") r.set("paid", true);
+  }
   // Админ Zakup.KG может отменить заказ и в работе; причину пишет текстом.
   const adminCancel = z.isAdmin(e) && to === "rejected" && from !== to;
   if (from !== to) {
@@ -118,11 +138,12 @@ onRecordUpdateRequest((e) => {
       z.notify(e.app, { company: shopId, kind: "rejected", text: "Заказ № " + num + " отклонён", from_company: supplierId, order: r.id });
     }
     if (to === "delivered") {
-      z.notify(e.app, { company: shopId, kind: "delivered", text: "Заказ № " + num + " доставлен", from_company: supplierId, order: r.id });
-      z.notify(e.app, { company: supplierId, kind: "delivered", text: "Заказ № " + num + " доставлен", from_company: shopId, order: r.id });
+      const how = r.getString("payment") === "defer" ? (deferred ? ", магазин попросил отсрочку" : ", в отсрочку") : (r.getBool("paid") ? ", оплачен" : "");
+      z.notify(e.app, { company: shopId, kind: "delivered", text: "Заказ № " + num + " доставлен" + how, from_company: supplierId, order: r.id });
+      z.notify(e.app, { company: supplierId, kind: "delivered", text: "Заказ № " + num + " доставлен" + how, from_company: shopId, order: r.id });
     }
   }
-  if (r.getBool("paid") && !old.getBool("paid")) {
+  if (r.getBool("paid") && !old.getBool("paid") && !isCourier) {
     z.notify(e.app, { company: shopId, kind: "payment", text: "Оплата по заказу № " + num + " отмечена", from_company: supplierId, order: r.id });
   }
 }, "orders");

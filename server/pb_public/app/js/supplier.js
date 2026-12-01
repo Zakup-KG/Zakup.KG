@@ -5,7 +5,7 @@ import {
   TYPE, VOL_U, volText, nameVol, prodPhoto, photoURL, zimg, emptyBox, loadingBox, errorBox, moreBtn, view, plural, posWord,
   fmtPhone, ph9, phoneMask, fullPhone, initials, shortName, callBtns, loadScript, catName
 } from './core.js';
-import { itemRows, liveItems, liveSum, payBlock, togglePay, invoiceBlock, prepareInv, hasInvoice } from './common.js';
+import { itemRows, liveItems, liveSum, payBlock, invoiceBlock, prepareInv, hasInvoice } from './common.js';
 
 // =====================================================================
 //                               ЗАКАЗЫ
@@ -78,7 +78,7 @@ function renderOrder() {
   h += '<div class="card rise"><div class="between" style="align-items:flex-start;gap:10px"><div class="grow" style="gap:3px"><span style="font-size:18px;font-weight:800">' + esc(s.name || '') + '</span><span class="small muted">' + esc(s.address || '') + '</span><span class="xs muted">' + ago(o.created) + '</span></div>' + callBtns(s.phone, s.name) + '</div></div>';
   h += '<div class="card rise" style="gap:10px"><div class="between"><span class="bold" style="font-size:16px">Товары</span><span class="xs muted">' + posWord(liveItems(o, out).length) + '</span></div>' + itemRows(o, o.status === 'new', out) +
     '<div class="divider"></div><div class="total-row"><span class="bold" style="font-size:15px">Итого</span><span class="price">' + fmt(o.status === 'new' ? liveSum(o, out) : o.total) + ' с</span></div>' +
-    payBlock(o, true) + '</div>';
+    payBlock(o) + '</div>';
   if (o.status === 'new') {
     if (o.urgent) {
       const k = o.wanted_date ? Math.max(0, dayDiff(o.wanted_date)) : 0;
@@ -113,8 +113,6 @@ function renderOrder() {
 $('#od-body').addEventListener('click', async e => {
   const ox = e.target.closest('[data-out]');
   if (ox) { const id = ox.dataset.out; if (out.has(id)) out.delete(id); else out.add(id); if (!liveItems(curOrder, out).length) toast('Если нет ничего, отклоните заказ'); renderOrder(); return; }
-  const pay = e.target.closest('[data-pay]');
-  if (pay) { if (await togglePay(curOrder)) openOrder(curOrder.id, true); return; }
   const d = e.target.closest('[data-day]');
   if (d) { pickDay = +d.dataset.day; renderOrder(); return; }
   if (e.target.closest('[data-assign]')) openAssign(curOrder);

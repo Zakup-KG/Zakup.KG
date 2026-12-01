@@ -1,7 +1,7 @@
 // Доставщик: только назначенные ему заказы и отметка «Доставлен».
 import { pb, S, R, $, esc, fmt, toast, push, nav, renderNav, act, confirmSheet, errText,
   items, orderNo, dm, dmy, hm, dayDiff, dayWord, shopOf, pillOf, ORDER_EXPAND, emptyBox, errorBox, posWord, callBtns } from './core.js';
-import { itemRows, invoiceBlock, prepareInv } from './common.js';
+import { itemRows, invoiceBlock, prepareInv, payBlock, DEFER_TERMS } from './common.js';
 
 let coFilter = 'work', cOrder = null;
 const F = [['work', 'В работе', "status = 'in_work'"], ['done', 'Завершено', "status = 'delivered'"]];
@@ -37,17 +37,24 @@ function renderCOrder() {
     : '<div class="info-line rise"><svg class="ic"><use href="#i-cal"/></svg>Поставка ' + (dayWord(k) ? dayWord(k) + ', ' : '') + dmy(o.delivery_date) + '</div>';
   h += '<div class="card rise" style="gap:10px"><div class="between"><span class="bold" style="font-size:16px">Товары</span><span class="xs muted">' + posWord(items(o).length) + '</span></div>' + itemRows(o) +
     '<div class="divider"></div><div class="total-row"><span class="bold" style="font-size:15px">Итого</span><span class="price">' + fmt(o.total) + ' с</span></div>' +
-    '<div class="between small"><span class="muted">Оплата</span><span class="bold">' + (o.paid ? 'Оплачен' : 'При получении') + '</span></div></div>' + invoiceBlock(o);
+    payBlock(o) + '</div>' + invoiceBlock(o);
   $('#cd-body').innerHTML = h;
   prepareInv($('#cd-body .inv'), o);
-  if (o.status === 'in_work') { bar.innerHTML = '<button type="button" class="btn lg" id="cd-done"><svg class="ic"><use href="#i-check"/></svg>Отметить доставленным</button>'; bar.hidden = false; }
+  // Заказ «сразу»: доставщик отмечает, что получил деньги, или, если магазин попросил, отдаёт в отсрочку.
+  if (o.status === 'in_work') {
+    bar.innerHTML = o.payment === 'defer' ? '<button type="button" class="btn lg" data-done="defer"><svg class="ic"><use href="#i-check"/></svg>Доставлен, в отсрочку</button>'
+      : '<div class="row" style="gap:8px;width:100%"><button type="button" class="btn lg ghost" style="flex:1" data-done="defer">В отсрочку</button><button type="button" class="btn lg" style="flex:1.4" data-done="paid"><svg class="ic"><use href="#i-check"/></svg>Доставлен, оплачено</button></div>';
+    bar.hidden = false;
+  }
   else { bar.hidden = true; bar.innerHTML = ''; }
 }
 $('#cd-bar').addEventListener('click', e => {
-  if (!e.target.closest('#cd-done')) return;
-  const o = cOrder;
-  confirmSheet('Заказ № ' + orderNo(o.number) + ' доставлен?', esc(shopOf(o).name || '') + ', ' + fmt(o.total) + ' с', 'Да, доставлен', '', async () => {
-    const ok = await act(() => pb.collection('orders').update(o.id, { status: 'delivered' }), 'Заказ № ' + orderNo(o.number) + ' доставлен');
+  const b = e.target.closest('[data-done]'); if (!b) return;
+  const o = cOrder, defer = b.dataset.done === 'defer', ask = defer && o.payment !== 'defer';
+  const text = esc(shopOf(o).name || '') + ', ' + fmt(o.total) + ' с. ' + (defer ? (ask ? 'Магазин просит отсрочку. ' : '') + DEFER_TERMS : 'Деньги получены при доставке.');
+  confirmSheet('Заказ № ' + orderNo(o.number) + (defer ? ' доставлен в отсрочку?' : ' доставлен и оплачен?'), text, defer ? 'Да, в отсрочку' : 'Да, оплачено', '', async () => {
+    const data = defer ? { status: 'delivered', payment: 'defer' } : { status: 'delivered', paid: true };
+    const ok = await act(() => pb.collection('orders').update(o.id, data), 'Заказ № ' + orderNo(o.number) + (defer ? ' доставлен в отсрочку' : ' доставлен и оплачен'));
     if (ok) { openCOrder(o.id, true); renderCOrders(); }
     return ok;
   });
