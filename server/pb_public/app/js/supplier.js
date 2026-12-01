@@ -306,6 +306,159 @@ $('#ed-del').addEventListener('click', () => {
   });
 });
 
+// ---------- Прайс из Excel ----------
+// Шаблон = текущий прайс поставщика. Товар из файла ищем по штрихкоду, затем по названию с объёмом,
+// затем по одному названию. Найденным меняем цену, старую цену и наличие; ненайденные добавляем.
+// Новые товары сохраняются скрытыми: магазины увидят их, когда поставщик добавит фото и включит «В наличии».
+// Товару без фото наличие из файла не включаем: без фото товар магазинам не показывается.
+const IMP_COLS = ['Название', 'Штрихкод', 'Объём', 'Ед. объёма', 'Фасовка', 'Кол-во в упаковке', 'Цена', 'Старая цена', 'Категория', 'В наличии'];
+const IMP_HEAD = {
+  name: ['название', 'наименование', 'наименование товара', 'товар', 'номенклатура'], code: ['штрихкод', 'штрих-код', 'штрих код', 'barcode', 'ean'],
+  vol: ['объем', 'вес', 'объем/вес'], unit: ['ед. объема', 'ед объема', 'ед.', 'ед', 'ед. изм.', 'единица'], type: ['фасовка', 'тип упаковки'],
+  pack: ['кол-во в упаковке', 'кол-во в коробке', 'кол-во в блоке', 'в упаковке'], price: ['цена', 'цена за единицу', 'price'],
+  old: ['старая цена'], cat: ['категория', 'группа'], avail: ['в наличии', 'наличие']
+};
+const UNIT_IN = { 'мл': 'ml', 'л': 'l', 'г': 'g', 'гр': 'g', 'кг': 'kg', 'шт': 'pcs' };
+const PACK_IN = { 'коробка': 'box', 'кор': 'box', 'блок': 'block', 'бл': 'block', 'весовой': 'kg', 'кг': 'kg', 'штучный': 'piece', 'шт': 'piece', 'штука': 'piece' };
+const impNorm = v => String(v == null ? '' : v).toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+const impHead = v => impNorm(v).replace(/\(.*?\)/g, '').replace(/,.*$/, '').trim();
+const impNum = v => typeof v === 'number' ? v : parseFloat(String(v == null ? '' : v).replace(/[\s ]/g, '').replace(/[^\d.,-]/g, '').replace(',', '.'));
+const impKey = (name, vol, unit) => impNorm(name) + '|' + (+vol || 0) + (unit || '');
+let imp = null;
+
+async function myProducts() {
+  return pb.collection('products').getFullList({ filter: pb.filter('supplier = {:s} && archived = false', { s: S.co.id }), sort: 'name', batch: 500 });
+}
+$('#p-import').addEventListener('click', () => {
+  if (!working()) { toast('Товары можно загружать после проверки компании'); return; }
+  sheet('<span class="h2">Прайс из Excel</span>' +
+    '<span class="small muted" style="text-align:center">Скачайте шаблон: в нём ваши товары. Поменяйте цены, допишите новые товары и загрузите файл обратно. Перед сохранением покажем, что изменится.</span>' +
+    '<button type="button" class="btn lg ghost" id="imp-tpl"><svg class="ic"><use href="#i-down"/></svg>Скачать шаблон</button>' +
+    '<label class="btn lg" style="cursor:pointer"><svg class="ic"><use href="#i-xls"/></svg>Выбрать файл<input type="file" id="imp-file" accept=".xlsx,.xls,.csv" hidden></label>' +
+    '<button type="button" class="btn lg ghost" data-close>Отмена</button>');
+  $('#imp-tpl').onclick = async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      const [, list] = await Promise.all([loadScript('vendor/xlsx.full.min.js'), myProducts()]), X = window.XLSX, wb = X.utils.book_new();
+      const ws = X.utils.aoa_to_sheet([IMP_COLS].concat(list.map(p => [p.name, p.barcode || '', p.volume || '', VOL_U[p.volume_unit] || '', TYPE[p.pack_type].name.toLowerCase(),
+        TYPE[p.pack_type].packL ? p.pack_qty || '' : '', p.price, p.old_price || '', catName(p.category), p.in_stock ? 'да' : 'нет'])));
+      ws['!cols'] = [40, 16, 8, 10, 10, 10, 10, 12, 18, 10].map(w => ({ wch: w }));
+      X.utils.book_append_sheet(wb, ws, 'Прайс');
+      X.writeFile(wb, 'Zakup-price-' + todayISO() + '.xlsx'); toast('Шаблон скачан');
+    } catch (ex) { toast('Не удалось сделать шаблон: ' + errText(ex), true); }
+    b.disabled = false;
+  };
+  $('#imp-file').onchange = async ev => {
+    const f = ev.target.files[0]; if (!f) return;
+    let rows;
+    try {
+      const [, buf] = await Promise.all([loadScript('vendor/xlsx.full.min.js'), f.arrayBuffer()]), X = window.XLSX, wb = X.read(buf, { type: 'array' });
+      rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+    } catch (_) { toast('Не удалось прочитать файл. Сохраните его в Excel как .xlsx и попробуйте ещё раз', true); ev.target.value = ''; return; }
+    try { importRows(rows, await myProducts()); } catch (ex) { toast(errText(ex), true); }
+  };
+});
+
+function importRows(rows, list) {
+  // Строка заголовков: первая из 15 верхних, где есть «Название» и «Цена»
+  let hi = -1, col = {};
+  for (let i = 0; i < Math.min(rows.length, 15) && hi < 0; i++) {
+    const h = (rows[i] || []).map(impHead), c = {};
+    Object.entries(IMP_HEAD).forEach(([k, names]) => { const j = h.findIndex(x => names.includes(x)); if (j >= 0) c[k] = j; });
+    if (c.price == null) { const j = h.findIndex(x => x.startsWith('цена') && !x.startsWith('цена стар')); if (j >= 0) c.price = j; }
+    if (c.name != null && c.price != null) { hi = i; col = c; }
+  }
+  if (hi < 0) { toast('В файле нет колонок «Название» и «Цена». Скачайте шаблон и заполните его', true); return; }
+  const byCode = {}, byKey = {}, byName = {};
+  list.forEach(p => {
+    if (p.barcode) byCode[p.barcode] = p;
+    byKey[impKey(p.name, p.volume, p.volume_unit)] = p;
+    (byName[impNorm(p.name)] = byName[impNorm(p.name)] || []).push(p);
+  });
+  const catOf = v => { const n = impNorm(v); return n ? (S.cats.find(c => impNorm(c.name) === n) || {}).id || '' : ''; };
+  const upd = [], add = [], bad = [], seen = {}, seenNew = {};
+  let same = 0;
+  rows.slice(hi + 1, hi + 1 + 5000).forEach((r, i) => {
+    const g = k => col[k] == null ? '' : r[col[k]], line = hi + i + 2;
+    const name = String(g('name')).replace(/\s+/g, ' ').trim().slice(0, 200); if (!name) return;
+    const price = Math.round(impNum(g('price'))), oldRaw = impNum(g('old')), old = oldRaw > 0 ? Math.round(oldRaw) : 0;
+    if (!(price > 0)) { bad.push({ line, name, why: 'нет цены' }); return; }
+    if (old && old <= price) { bad.push({ line, name, why: 'старая цена должна быть больше новой' }); return; }
+    const code = String(g('code')).replace(/\.0+$/, '').replace(/\D/g, ''), av = impNorm(g('avail'));
+    const avail = col.avail == null || !av ? null : !/^(нет|no|false|0|-|н)$/.test(av) && !(impNum(av) <= 0);
+    const unit = UNIT_IN[impNorm(g('unit')).replace(/\.$/, '')] || '', vol = impNum(g('vol')) > 0 ? impNum(g('vol')) : 0;
+    const nm = byName[impNorm(name)] || [];
+    const p = (code && byCode[code]) || (vol && byKey[impKey(name, vol, unit || 'l')]) || (nm.length === 1 ? nm[0] : null);
+    if (p) {
+      if (seen[p.id]) { bad.push({ line, name, why: 'повтор строки ' + seen[p.id] }); return; }
+      seen[p.id] = line;
+      const u = { p, price, avail: avail == null || (p.photos || []).length < 2 ? p.in_stock : avail, old: col.old != null ? old : (p.old_price > price ? p.old_price : 0) };
+      if (u.price !== p.price || u.avail !== p.in_stock || u.old !== (p.old_price || 0)) upd.push(u); else same++;
+      return;
+    }
+    if (nm.length > 1) { bad.push({ line, name, why: 'таких товаров несколько, укажите штрихкод или объём' }); return; }
+    const k = impKey(name, vol, unit);
+    if (seenNew[k]) { bad.push({ line, name, why: 'повтор строки ' + seenNew[k] }); return; }
+    const type = PACK_IN[impNorm(g('type')).replace(/\.$/, '')] || 'piece', pack = Math.round(impNum(g('pack')));
+    if (TYPE[type].packL && !(pack > 0)) { bad.push({ line, name, why: 'укажите кол-во в упаковке' }); return; }
+    seenNew[k] = line;
+    add.push({ name, code: code.length >= 8 && code.length <= 14 ? code : '', price, old, type, pack: TYPE[type].packL ? pack : 1, vol, unit: unit || (vol ? 'l' : ''), cat: catOf(g('cat')), catText: String(g('cat')).trim() });
+  });
+  imp = { upd, add, bad, same, off: new Set(), cat: '' };
+  renderImport();
+}
+
+function renderImport() {
+  const { upd, add, bad, same, off } = imp;
+  const on = k => !off.has(k), nU = upd.filter((_, i) => on('u' + i)).length, nA = add.filter((_, i) => on('a' + i)).length;
+  const needCat = add.some((a, i) => on('a' + i) && !a.cat);
+  const box = (k, html) => '<label class="imp-row"><input type="checkbox" data-imp="' + k + '"' + (on(k) ? ' checked' : '') + '>' + html + '</label>';
+  const head = t => '<span class="imp-h">' + t + '</span>';
+  const pr = n => fmt(n) + ' с';
+  sheet('<span class="h2">Проверьте прайс</span><div class="imp-list">' +
+    (upd.length ? head('Изменятся: ' + upd.length) + upd.map((u, i) => box('u' + i,
+      '<span class="grow"><span class="imp-n">' + esc(nameVol(u.p)) + '</span>' + (u.avail !== u.p.in_stock ? '<span class="xs muted">' + (u.avail ? 'будет в наличии' : 'не будет в наличии') + '</span>' : '') + '</span>' +
+      (u.price !== u.p.price ? '<span class="muted">' + pr(u.p.price) + ' → </span><b>' + pr(u.price) + '</b>' : '<b>' + pr(u.price) + '</b>'))).join('') : '') +
+    (add.length ? head('Новые товары: ' + add.length) + add.map((a, i) => box('a' + i,
+      '<span class="grow"><span class="imp-n">' + esc(a.name + (a.vol ? ', ' + String(a.vol).replace('.', ',') + ' ' + (VOL_U[a.unit] || '') : '')) + '</span><span class="xs muted">' + (a.cat ? esc(catName(a.cat)) : a.catText ? 'нет категории «' + esc(a.catText) + '»' : 'без категории') + '</span></span>' +
+      '<span class="pill work">новый</span><b>' + pr(a.price) + '</b>')).join('') : '') +
+    (bad.length ? head('Не загрузятся: ' + bad.length) + bad.map(b => '<div class="imp-bad"><b>Строка ' + b.line + ':</b> <span class="imp-n">' + esc(b.name) + '</span> — ' + esc(b.why) + '</div>').join('') : '') +
+    (upd.length + add.length + bad.length ? '' : '<div class="muted">Изменений нет</div>') + '</div>' +
+    (same ? '<span class="xs muted" style="text-align:center">Без изменений: ' + posWord(same) + '</span>' : '') +
+    (needCat ? '<span class="small bold">Категория для товаров без категории</span><div class="cat-pick" id="imp-cats">' + S.cats.map(k => '<button type="button" class="chip sm' + (k.id === imp.cat ? ' on' : '') + '" data-icat="' + k.id + '">' + esc(k.name) + '</button>').join('') + '</div>' : '') +
+    (nA ? '<span class="xs muted" style="text-align:center">Новые товары магазины увидят, когда вы добавите к ним фото и включите «В наличии».</span>' : '') +
+    '<button type="button" class="btn lg" id="imp-ok"' + (nU + nA ? '' : ' disabled') + '>Сохранить' + (nU + nA ? ': ' + (nU + nA) + ' ' + plural(nU + nA, 'товар', 'товара', 'товаров') : '') + '</button>' +
+    '<button type="button" class="btn lg ghost" data-close>Отмена</button>');
+  $('.imp-list').onchange = e => { const c = e.target.closest('[data-imp]'); if (!c) return; if (c.checked) off.delete(c.dataset.imp); else off.add(c.dataset.imp); const y = $('.imp-list').scrollTop; renderImport(); $('.imp-list').scrollTop = y; };
+  if ($('#imp-cats')) $('#imp-cats').onclick = e => { const b = e.target.closest('[data-icat]'); if (b) { imp.cat = b.dataset.icat; const y = $('.imp-list').scrollTop; renderImport(); $('.imp-list').scrollTop = y; } };
+  $('#imp-ok').onclick = () => saveImport(needCat);
+}
+
+async function saveImport(needCat) {
+  const { upd, add, off } = imp;
+  if (needCat && !imp.cat) { toast('Выберите категорию для новых товаров без категории', true); return; }
+  const ops = [];
+  upd.forEach((u, i) => { if (!off.has('u' + i)) ops.push(b => b.collection('products').update(u.p.id, { price: u.price, old_price: u.old, in_stock: u.avail })); });
+  add.forEach((a, i) => {
+    if (off.has('a' + i)) return;
+    ops.push(b => b.collection('products').create({ supplier: S.co.id, name: a.name, barcode: a.code, category: a.cat || imp.cat, volume: a.vol, volume_unit: a.unit, pack_type: a.type,
+      pack_qty: a.pack, price: a.price, old_price: a.old, in_stock: false, returnable: true, is_new: true, description: '' }));
+  });
+  const btn = $('#imp-ok'); btn.disabled = true; btn.textContent = 'Сохраняем…';
+  let done = 0;
+  for (let i = 0; i < ops.length; i += 50) {
+    const b = pb.createBatch(); ops.slice(i, i + 50).forEach(f => f(b));
+    try { await b.send(); done += Math.min(50, ops.length - i); }
+    catch (ex) {
+      if (ex.status === 401) return;
+      toast((done ? 'Сохранено ' + done + ' из ' + ops.length + '. ' : '') + 'Остальное не сохранилось: ' + errText(ex), true);
+      closeSheet(); renderProducts(); return;
+    }
+  }
+  closeSheet(); $('#p-search').value = ''; renderProducts();
+  toast('Прайс загружен: ' + done + ' ' + plural(done, 'товар', 'товара', 'товаров'));
+}
+
 // =====================================================================
 //                     ДОСТАВЩИКИ (сотрудники поставщика)
 // =====================================================================
