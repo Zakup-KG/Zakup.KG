@@ -29,6 +29,7 @@ onRecordCreateRequest((e) => {
   r.set("number", z.nextOrderNumber(e.app));
   r.set("status", "new");
   r.set("total", 0);
+  if (r.getString("payment") !== "defer") r.set("payment", "now");
   r.set("paid", false);
   r.set("paid_at", "");
   r.set("accepted_at", "");
@@ -45,7 +46,8 @@ onRecordCreateRequest((e) => {
     company: r.getString("supplier"),
     kind: "new_order",
     text: (r.getBool("urgent") ? "Новый срочный заказ № " : "Новый заказ № ") +
-      z.orderNumberText(r.getInt("number")) + " от " + shop.getString("name"),
+      z.orderNumberText(r.getInt("number")) + " от " + shop.getString("name") +
+      (r.getString("payment") === "defer" ? ", в отсрочку" : ""),
     from_company: r.getString("shop"),
     order: r.id,
   });
@@ -57,7 +59,7 @@ onRecordUpdateRequest((e) => {
   const r = e.record;
   const old = r.original();
 
-  for (const f of ["shop", "supplier", "number", "total", "urgent", "wanted_date"]) {
+  for (const f of ["shop", "supplier", "number", "total", "urgent", "wanted_date", "payment"]) {
     if (String(r.get(f)) !== String(old.get(f))) {
       throw new BadRequestError("Поле «" + f + "» в заказе менять нельзя.");
     }

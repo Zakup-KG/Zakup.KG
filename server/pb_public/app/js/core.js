@@ -166,7 +166,8 @@ export function confirmSheet(title, text, okText, cls, onOk) {
 // ---------- Экраны и переходы ----------
 export const nav = { cur: 'a-login', hist: [], tab: null };
 export const TABS = {
-  supplier: { orders: 's-orders', products: 's-products', couriers: 's-couriers', profile: 's-profile' },
+  // invoices и debts — только в левом меню на компьютере; на телефоне они открываются из профиля
+  supplier: { orders: 's-orders', products: 's-products', couriers: 's-couriers', invoices: 's-invoices', debts: 's-debts', profile: 's-profile' },
   courier: { corders: 'c-orders', profile: 's-profile' },
   shop: { feed: 'm-feed', catalog: 'm-catalog', cart: 'm-cart', sorders: 'm-orders', profile: 's-profile' }
 };
@@ -182,6 +183,7 @@ export function go(id, dir) {
   if (dir === 'push') { nav.hist.push(nav.cur); animOut(from, 'out-left'); animIn(to, 'in-right'); $$('.body', to).forEach(b => { b.scrollTop = 0; }); }
   else if (dir === 'back') { animOut(from, 'out-right'); animIn(to, 'in-left'); }
   else { nav.hist.length = 0; $$('.screen').forEach(s => { if (s !== to) s.hidden = true; }); animIn(to, 'fade-in'); }
+  to.classList.toggle('as-tab', dir === 'fade' && Object.values(TABS[S.role] || {}).includes(id));
   nav.cur = id; $('#app').classList.toggle('in-auth', id.startsWith('a-'));
 }
 export const back = () => go(nav.hist.pop() || TABS[S.role][HOME_TAB[S.role]], 'back');
@@ -194,10 +196,11 @@ export function openTab(t) {
 export function push(id) { go(id, 'push'); }
 
 // ---------- Меню разделов ----------
-export function navHTML(active) {
+// side — левое меню на компьютере: у поставщика там ещё Накладные и Долги
+export function navHTML(active, side) {
   const b = S.badges, t = (k, ic, label, badge) => '<button type="button" class="tab' + (k === active ? ' on' : '') + '" data-tabgo="' + k + '"><svg class="ic"><use href="#' + ic + '"/></svg>' + label +
     (badge ? '<span class="badge-n' + (k === 'cart' ? ' green' : '') + '">' + badge + '</span>' : '') + '</button>';
-  if (S.role === 'supplier') return t('orders', 'i-doc', 'Заказы', b.newOrders) + t('products', 'i-box', 'Товары') + t('couriers', 'i-truck', 'Доставщики') + t('profile', 'i-user', 'Профиль') +
+  if (S.role === 'supplier') return t('orders', 'i-doc', 'Заказы', b.newOrders) + t('products', 'i-box', 'Товары') + t('couriers', 'i-truck', 'Доставщики') + (side ? t('invoices', 'i-pdf', 'Накладные') + t('debts', 'i-wallet', 'Долги') : '') + t('profile', 'i-user', 'Профиль') +
     (active !== 'products' ? '' : '<button type="button" class="fab" data-fab aria-label="Добавить товар"><svg class="ic"><use href="#i-add"/></svg></button>');
   if (S.role === 'courier') return t('corders', 'i-doc', 'Заказы', b.work) + t('profile', 'i-user', 'Профиль');
   return t('feed', 'i-feed', 'Лента') + t('catalog', 'i-grid', 'Каталог') + t('cart', 'i-cart', 'Корзина', b.cart) + t('sorders', 'i-doc', 'Заказы') + t('profile', 'i-user', 'Профиль');
@@ -207,7 +210,7 @@ export function renderNav() {
     n.classList.toggle('five', S.role === 'shop'); n.classList.toggle('four', S.role === 'supplier'); n.classList.toggle('two', S.role === 'courier'); n.classList.remove('three');
     n.innerHTML = S.role ? navHTML(n.closest('.screen').dataset.tab) : '';
   });
-  $('#side-tabs').innerHTML = S.role ? navHTML(nav.tab).replace(/(<button type="button" class="fab[^>]*>)(<svg[\s\S]*?<\/svg>)/, '$1$2<span>Добавить товар</span>') : '';
+  $('#side-tabs').innerHTML = S.role ? navHTML(nav.tab, true).replace(/(<button type="button" class="fab[^>]*>)(<svg[\s\S]*?<\/svg>)/, '$1$2<span>Добавить товар</span>') : '';
   $$('.dot-n[data-ndot]').forEach(d => { d.hidden = !S.unread; });
   syncBanners();
 }

@@ -1,7 +1,7 @@
 // Общие экраны для всех ролей: строки заказа и накладная, уведомления, профиль, долги, поддержка, настройки, документы.
 import {
   pb, S, R, $, $$, esc, fmt, toast, sheet, closeSheet, go, push, back, nav, renderNav, store, errText, act,
-  items, lineSum, qtyText, orderNo, dm, dmy, hm, ago, shopOf, supOf, prodPhoto, zimg, emptyBox, loadingBox, errorBox,
+  items, lineSum, qtyText, orderNo, toDate, dm, dmy, hm, ago, shopOf, supOf, prodPhoto, zimg, emptyBox, loadingBox, errorBox,
   fmtPhone, ph9, phoneMask, fullPhone, initials, photoURL, loadScript, download, posWord, plural, ORDER_EXPAND
 } from './core.js';
 import { loadDocs, docHTML, DOC_KINDS } from './auth.js';
@@ -21,10 +21,22 @@ export function itemRows(o, edit, out) {
 }
 export const liveItems = (o, out) => items(o).filter(l => !(out && out.has(l.id)));
 export const liveSum = (o, out) => liveItems(o, out).reduce((s, l) => s + lineSum(l), 0);
+// Способ оплаты: now — сразу при получении, defer — в отсрочку на срок поставщика
+export const deferDays = o => +(supOf(o).payment_defer_days || 0);
+export function payWay(o) {
+  if (o.payment !== 'defer') return 'Сразу при получении';
+  const d = deferDays(o);
+  return 'В отсрочку' + (d ? ' на ' + d + ' дн.' : '');
+}
+// Срок оплаты в отсрочку: дата доставки плюс дни отсрочки поставщика
+export function payDue(o) {
+  if (o.payment !== 'defer' || !o.delivered_at || !deferDays(o)) return '';
+  return dm(new Date(toDate(o.delivered_at).getTime() + deferDays(o) * 864e5).toISOString());
+}
 export function payBlock(o, edit) {
-  if (o.status !== 'in_work' && o.status !== 'delivered') return '<div class="between small"><span class="muted">Оплата</span><span class="bold">При получении</span></div>';
-  const paid = o.paid;
-  return '<div class="pay-row"><span class="grow"><span class="small muted">Оплата</span><span class="bold">' + (paid ? 'Оплачен' + (o.paid_at ? ', ' + dm(o.paid_at) : '') : o.status === 'delivered' ? 'Не оплачен' : 'При получении') + '</span></span>' +
+  if (o.status !== 'in_work' && o.status !== 'delivered') return '<div class="between small"><span class="muted">Оплата</span><span class="bold">' + payWay(o) + '</span></div>';
+  const paid = o.paid, due = payDue(o);
+  return '<div class="pay-row"><span class="grow"><span class="small muted">Оплата: ' + payWay(o).toLowerCase() + '</span><span class="bold">' + (paid ? 'Оплачен' + (o.paid_at ? ', ' + dm(o.paid_at) : '') : o.status === 'delivered' ? 'Не оплачен' + (due ? ', срок до ' + due : '') : payWay(o)) + '</span></span>' +
     (paid ? '<span class="pill in">Оплачен</span>' : o.status === 'delivered' ? '<span class="pill debt">Долг</span>' : '') +
     (edit && o.status === 'delivered' ? '<button type="button" class="linkbtn" data-pay="' + o.id + '">' + (paid ? 'Отменить' : 'Оплачен') + '</button>' : '') + '</div>';
 }
@@ -249,12 +261,14 @@ async function renderDebts() {
     const gs = Object.values(g).sort((a, b) => b.sum - a.sum), total = gs.reduce((a, x) => a + x.sum, 0);
     box.innerHTML = '<div class="kpi rise"><span class="small muted">' + (S.role === 'shop' ? 'Вы должны' : 'Вам должны') + '</span><b>' + fmt(total) + ' с</b></div>' +
       (gs.length ? gs.map(x => '<div class="card rise" style="gap:4px"><div class="between"><span class="bold" style="font-size:16px">' + esc(x.name) + '</span><span class="bold" style="color:var(--red)">' + fmt(x.sum) + ' с</span></div>' +
-        x.list.map(o => '<div class="pay-row" style="padding:8px 0;border-top:1px solid var(--line)"><span class="grow"><span class="bold small">№ ' + orderNo(o.number) + '</span><span class="xs muted">доставлен ' + dmy(o.delivered_at) + '</span></span><span class="small bold">' + fmt(o.total) + ' с</span>' +
+        x.list.map(o => '<div class="pay-row" style="padding:8px 0;border-top:1px solid var(--line)"><span class="grow"><span class="bold small">№ ' + orderNo(o.number) + '</span><span class="xs muted">доставлен ' + dmy(o.delivered_at) + (o.payment === 'defer' ? ', в отсрочку' + (payDue(o) ? ' до ' + payDue(o) : '') : '') + '</span></span><span class="small bold">' + fmt(o.total) + ' с</span>' +
           (S.role === 'supplier' ? '<button type="button" class="linkbtn" data-dpay="' + o.id + '">Оплачен</button>' : '') + '</div>').join('') + '</div>').join('')
         : emptyBox('i-wallet', 'Долгов нет'));
   } catch (ex) { box.innerHTML = errorBox(ex); }
 }
 R.renderDebts = renderDebts;
+R.tab_debts = renderDebts;
+R.tab_invoices = () => renderInvoices();
 $('#db-body').addEventListener('click', async e => {
   const b = e.target.closest('[data-dpay]'); if (!b) return;
   b.disabled = true;

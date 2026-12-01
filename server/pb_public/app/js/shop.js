@@ -16,6 +16,9 @@ const remember = list => list.forEach(p => { S.prod[p.id] = p; });
 // [{ pid, q, urgent }]
 let cart = [];
 const cartKey = () => 'zk-cart-' + (S.me ? S.me.id : '');
+// Оплата заказа: now — сразу при получении, defer — в отсрочку. Последний выбор запоминается.
+const payKey = () => 'zk-pay-' + (S.me ? S.me.id : '');
+const payMode = () => { try { return localStorage.getItem(payKey()) === 'defer' ? 'defer' : 'now'; } catch (_) { return 'now'; } };
 export function loadCart() { try { cart = JSON.parse(store.get(cartKey(), '[]')) || []; } catch (e) { cart = []; } S.badges.cart = cart.length; }
 const saveCart = () => { store.set(cartKey(), cart.length ? JSON.stringify(cart) : null); S.badges.cart = cart.length; renderNav(); };
 R.loadCart = loadCart;
@@ -184,7 +187,7 @@ async function renderCart() {
       '<span class="cart-ctl">' + (flag('urgent_orders') && !off ? '<label class="urg-mini' + (c.urgent ? ' on' : '') + '"><svg class="ic"><use href="#i-fire"/></svg>СРОЧНО<input type="checkbox" data-curg="' + i + '"' + (c.urgent ? ' checked' : '') + ' aria-label="Срочно"></label>' : '') +
       (off ? '' : '<span class="stepper sm"><button type="button" data-cq="' + i + ':-1" aria-label="Меньше"' + (c.q > 1 ? '' : ' disabled') + '>−</button><input class="qin" type="number" min="1" value="' + c.q + '" data-cin="' + i + '" aria-label="Количество"><button type="button" data-cq="' + i + ':1" aria-label="Больше">+</button></span>') +
       '<button type="button" class="eye" data-cdel="' + i + '" aria-label="Удалить"><svg class="ic"><use href="#i-trash"/></svg></button></span></div>';
-  }).join('') + '</div>';
+  }).join('') + '</div>' + payCard(cart.filter(ok));
   const live = cart.filter(ok), total = live.reduce((s, c) => s + S.prod[c.pid].price * c.q, 0);
   const nSup = new Set(live.map(c => S.prod[c.pid].supplier)).size;
   $('#cart-total').textContent = fmt(total) + ' с';
@@ -193,11 +196,21 @@ async function renderCart() {
   renderNav();
 }
 R.tab_cart = renderCart;
+// Выбор оплаты под списком: сразу или в отсрочку; для отсрочки — срок у каждого поставщика из корзины
+function payCard(live) {
+  const m = payMode(), sups = {};
+  live.forEach(c => { const p = S.prod[c.pid], s = p.expand && p.expand.supplier; if (s) sups[s.id] = s; });
+  const terms = Object.values(sups).map(s => esc(s.name) + ': ' + (s.payment_defer_days ? s.payment_defer_days + ' дн.' : 'срок не указан, уточните у поставщика'));
+  return '<div class="card" style="gap:10px;padding:12px 14px"><span class="bold">Оплата</span>' +
+    '<div class="seg" role="radiogroup" aria-label="Оплата"><button type="button" role="radio" data-paym="now" class="' + (m === 'now' ? 'on' : '') + '" aria-checked="' + (m === 'now') + '">Сразу</button><button type="button" role="radio" data-paym="defer" class="' + (m === 'defer' ? 'on' : '') + '" aria-checked="' + (m === 'defer') + '">В отсрочку</button></div>' +
+    '<span class="xs muted">' + (m === 'now' ? 'Оплата при получении заказа' : 'Срок отсрочки: ' + (terms.join('; ') || 'у поставщика')) + '</span></div>';
+}
 $('#cart-body').addEventListener('change', e => {
   const u = e.target.closest('[data-curg]'); if (u) { cart[+u.dataset.curg].urgent = u.checked; saveCart(); renderCart(); toast(u.checked ? 'Срочно, привезти сегодня' : 'Обычный заказ'); return; }
   const i = e.target.closest('[data-cin]'); if (i) { cart[+i.dataset.cin].q = Math.max(1, parseInt(i.value, 10) || 1); saveCart(); renderCart(); }
 });
 $('#cart-body').addEventListener('click', e => {
+  const pm = e.target.closest('[data-paym]'); if (pm) { try { localStorage.setItem(payKey(), pm.dataset.paym); } catch (_) {} renderCart(); return; }
   const s = e.target.closest('[data-cq]'), d = e.target.closest('[data-cdel]'), o = e.target.closest('[data-copen]');
   if (s) { const [i, k] = s.dataset.cq.split(':'); cart[+i].q = Math.max(1, cart[+i].q + +k); saveCart(); renderCart(); }
   else if (d) { cart.splice(+d.dataset.cdel, 1); saveCart(); renderCart(); }
@@ -215,7 +228,7 @@ $('#cart-send').addEventListener('click', async () => {
     const rows = groups[sup], urgent = flag('urgent_orders') && rows.some(c => c.urgent), id = newId();
     try {
       const b = pb.createBatch();
-      b.collection('orders').create({ id, shop: S.co.id, supplier: sup, urgent, wanted_date: urgent ? dateValue(todayISO()) : '' });
+      b.collection('orders').create({ id, shop: S.co.id, supplier: sup, urgent, payment: payMode(), wanted_date: urgent ? dateValue(todayISO()) : '' });
       rows.forEach(c => b.collection('order_items').create({ order: id, product: c.pid, qty: c.q }));
       await b.send();
       made.push(id);

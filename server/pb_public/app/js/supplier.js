@@ -29,7 +29,7 @@ async function renderOrders(keep) {
       const s = shopOf(o), cls = o.status === 'new' ? (o.urgent ? ' is-urgent' : ' is-new') : '';
       return '<button type="button" class="ocard oc2 rise' + cls + '" data-order="' + o.id + '"><span class="oc-top"><span class="oc-n">№ ' + orderNo(o.number) + '</span>' + pillOf(o) + '</span>' +
         '<span class="o-name">' + esc(s.name || '') + '</span>' +
-        '<span class="oc-meta"><span class="muted">' + posWord(items(o).length) + ', ' + ago(o.created) + '</span><span class="o-sum">' + fmt(o.total) + ' с</span></span>' +
+        '<span class="oc-meta"><span class="muted">' + posWord(items(o).length) + ', ' + ago(o.created) + (o.payment === 'defer' ? ', в отсрочку' : '') + '</span><span class="o-sum">' + fmt(o.total) + ' с</span></span>' +
         (o.status === 'in_work' ? (o.courier ? '<span class="o-cour"><svg class="ic"><use href="#i-truck"/></svg>' + esc(shortName(o.courier_name)) + '</span>' : '<span class="o-cour none"><svg class="ic"><use href="#i-truck"/></svg>Доставщик не назначен</span>') : '') +
         '</button>';
     }).join('') + moreBtn(oList.length, oTotal) : emptyBox('i-doc', oFilter === 'new' ? 'Новых заказов нет' : oFilter === 'work' ? 'Нет заказов в работе' : 'Пока нет завершённых заказов');
@@ -463,7 +463,7 @@ $('#rp-xls').addEventListener('click', async () => {
     await loadScript('vendor/xlsx.full.min.js');
     const r = rpCache || await rpData(), X = window.XLSX, wb = X.utils.book_new();
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Показатель', 'Значение'], ['Период', RP.find(p => p[0] === rpPer)[1]], ['Выручка, с', r.sum], ['Доставлено заказов', r.done.length], ['Средний чек, с', r.avg], ['В работе', r.work], ['Долг магазинов, с', r.debt], ['Отказов', r.rej]]), 'Итоги');
-    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['№', 'Магазин', 'Доставлен', 'Позиций', 'Сумма, с', 'Оплата', 'Доставщик']].concat(r.done.map(o => [orderNo(o.number), shopOf(o).name, dmy(o.delivered_at), items(o).length, o.total, o.paid ? 'оплачен' : 'долг', o.courier_name || '']))), 'Заказы');
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['№', 'Магазин', 'Доставлен', 'Позиций', 'Сумма, с', 'Способ оплаты', 'Оплата', 'Доставщик']].concat(r.done.map(o => [orderNo(o.number), shopOf(o).name, dmy(o.delivered_at), items(o).length, o.total, o.payment === 'defer' ? 'в отсрочку' : 'сразу', o.paid ? 'оплачен' : 'долг', o.courier_name || '']))), 'Заказы');
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Товар', 'Количество', 'Ед.', 'Сумма, с']].concat(r.prods.map(([k, v]) => [k, v.q, v.u, v.s]))), 'Товары');
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Магазин', 'Заказов', 'Сумма, с']].concat(r.shops.map(v => [v.name, v.n, v.s]))), 'Магазины');
     X.writeFile(wb, 'Zakup-report-' + todayISO() + '.xlsx'); toast('Отчёт скачан');
