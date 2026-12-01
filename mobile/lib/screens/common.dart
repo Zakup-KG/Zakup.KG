@@ -14,6 +14,7 @@ import '../state.dart';
 import '../ui.dart';
 import 'auth.dart';
 import 'courier.dart';
+import 'docs.dart';
 import 'home.dart';
 import 'shop.dart';
 import 'supplier.dart';
@@ -466,7 +467,7 @@ class InvoiceScreen extends StatelessWidget {
         load: () async => (await pb.collection('orders').getOne(id, expand: ORDER_EXPAND)).toJson(),
         build: (context, o, reload) => Scaffold(
           appBar: AppBar(title: Text('${tr('Накладная №')} ${orderNo(o['number'])}')),
-          body: ListView(padding: const EdgeInsets.all(16), children: [InvoiceCard(o)]),
+          body: ListView(padding: const EdgeInsets.all(16), children: [InvoiceBlock(o)]),
         ),
       );
 }

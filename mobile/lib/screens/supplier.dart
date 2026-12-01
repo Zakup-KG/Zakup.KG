@@ -12,6 +12,7 @@ import '../i18n.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'auth.dart';
+import 'docs.dart';
 import 'home.dart';
 import 'shop.dart' show viewBtn;
 
@@ -297,7 +298,7 @@ class _SupplierOrderScreenState extends State<SupplierOrderScreen> {
           kids.add(InfoLine(Icons.event_outlined, '${tr('Поставка')} ${dayWord(k).isNotEmpty ? '${tr(dayWord(k))}, ' : ''}${dmy(o['delivery_date'])}'));
           kids.add(courierBlock(o, 'Доставщик', true, reload));
           kids.add(Bold(tr('Накладная'), size: 16));
-          kids.add(InvoiceCard(o));
+          kids.add(InvoiceBlock(o));
           if ('${o['courier'] ?? ''}'.isEmpty) bar = FilledButton.icon(onPressed: () => assign(o, reload), icon: const Icon(Icons.local_shipping_outlined), label: Text(tr('Назначить доставщика')));
         } else if (st == 'rejected') {
           final r = rejectText(o);
@@ -306,7 +307,7 @@ class _SupplierOrderScreenState extends State<SupplierOrderScreen> {
           kids.add(InfoLine(Icons.check, '${tr('Доставлено')} ${dmy(o['delivered_at'])} ${tr('в')} ${hm(o['delivered_at'])}', kind: 'grey'));
           kids.add(courierBlock(o, 'Доставил', false, reload));
           kids.add(Bold(tr('Накладная'), size: 16));
-          kids.add(InvoiceCard(o));
+          kids.add(InvoiceBlock(o));
         }
         return Scaffold(
           appBar: AppBar(title: Text('${tr('Заказ №')} ${orderNo(o['number'])}'), actions: [Padding(padding: const EdgeInsets.only(right: 12), child: Center(child: orderPill(o)))]),
@@ -774,21 +775,28 @@ class _ReportScreenState extends State<ReportScreen> {
     final debts = await pb.collection('orders').getFullList(filter: "status = 'delivered' && paid = false", fields: 'total');
     final done = orders.where((o) => o['status'] == 'delivered').toList();
     final sum = done.fold<num>(0, (a, o) => a + numOf(o['total']));
-    final prods = <String, num>{}, shops = <String, ({String name, num s})>{};
+    final prods = <String, num>{}, qty = <String, num>{}, unit = <String, String>{}, shops = <String, ({String name, int n, num s})>{};
     for (final o in done) {
       for (final l in items(o)) {
         final k = '${l['name']}${'${l['volume_text'] ?? ''}'.isNotEmpty ? ', ${l['volume_text']}' : ''}';
         prods[k] = (prods[k] ?? 0) + lineSum(l);
+        qty[k] = (qty[k] ?? 0) + numOf(l['qty']);
+        unit[k] = '${l['unit'] ?? ''}';
       }
       final s = shopOf(o), id = '${s['id']}';
-      shops[id] = (name: '${s['name'] ?? '—'}', s: (shops[id]?.s ?? 0) + numOf(o['total']));
+      shops[id] = (name: '${s['name'] ?? '—'}', n: (shops[id]?.n ?? 0) + 1, s: (shops[id]?.s ?? 0) + numOf(o['total']));
     }
+    final prodSorted = prods.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final shopSorted = shops.values.toList()..sort((a, b) => b.s.compareTo(a.s));
     return {
       'sum': sum, 'done': done.length, 'avg': done.isEmpty ? 0 : (sum / done.length).round(),
       'work': orders.where((o) => o['status'] == 'in_work').length, 'rej': orders.where((o) => o['status'] == 'rejected').length,
       'debt': debts.fold<num>(0, (a, o) => a + numOf(o.data['total'])),
-      'prods': (prods.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).map((e) => (e.key, e.value)).toList(),
-      'shops': (shops.values.toList()..sort((a, b) => b.s.compareTo(a.s))).map((e) => (e.name, e.s)).toList(),
+      'prods': prodSorted.map((e) => (e.key, e.value)).toList(),
+      'shops': shopSorted.map((e) => (e.name, e.s)).toList(),
+      'doneList': done,
+      'prodRows': prodSorted.map((e) => (e.key, qty[e.key]!, unit[e.key]!, e.value)).toList(),
+      'shopRows': shopSorted.map((e) => (e.name, e.n, e.s)).toList(),
     };
   }
 
@@ -834,7 +842,18 @@ class _ReportScreenState extends State<ReportScreen> {
             const Gap(10),
             Muted(tr('Считаются заказы, созданные за период. Выручка — по доставленным.'), align: TextAlign.center, size: 12),
             const Gap(6),
-            Muted(tr('Выгрузка в Excel — на сайте, в разделе «Отчёт».'), align: TextAlign.center, size: 12),
+            const Gap(6),
+            OutlinedButton.icon(
+              onPressed: () async {
+                try {
+                  await shareReportXlsx(r, RP.firstWhere((p) => p.$1 == per).$2);
+                } catch (e) {
+                  toast('${tr('Не удалось сделать Excel')}: ${errText(e)}', bad: true);
+                }
+              },
+              icon: const Icon(Icons.table_view_outlined),
+              label: Text(tr('Скачать Excel')),
+            ),
           ]),
         )),
       ]),

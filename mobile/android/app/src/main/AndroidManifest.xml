@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Связь с сервером Zakup.KG -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Сканирование QR при доставке -->
+    <uses-permission android:name="android.permission.CAMERA"/>
     <application
         android:label="Zakup.KG"
         android:usesCleartextTraffic="true"

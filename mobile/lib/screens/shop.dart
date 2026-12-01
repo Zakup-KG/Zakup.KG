@@ -8,6 +8,7 @@ import '../core.dart';
 import '../i18n.dart';
 import '../state.dart';
 import '../ui.dart';
+import 'docs.dart';
 import 'home.dart';
 
 const NEW_DAYS = 14; // «Новинка» — товар добавлен за последние 14 дней
@@ -596,7 +597,8 @@ class ShopOrderScreen extends StatelessWidget {
               if (o['status'] == 'rejected') InfoLine(Icons.close, '${tr(r.admin ? 'Заказ отменён Zakup.KG:' : 'Поставщик отклонил заказ:')} ${r.text}', kind: 'red'),
               if (o['status'] == 'in_work' && '${o['courier_name'] ?? ''}'.isNotEmpty) InfoLine(Icons.local_shipping_outlined, '${tr('Доставит')} ${o['courier_name']}, ${tr('поставка')} ${dmy(o['delivery_date'])}'),
               OrderItemsCard(o),
-              if (hasInvoice(o)) ZCard(padding: EdgeInsets.zero, child: ExpansionTile(shape: const Border(), leading: const Icon(Icons.picture_as_pdf_outlined), title: Text(tr('Накладная'), style: const TextStyle(fontWeight: FontWeight.w800)), childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8), children: [InvoiceCard(o)])),
+              if (o['status'] == 'in_work' && app.flag('qr_delivery')) DeliveryQr(o),
+              if (hasInvoice(o)) ZCard(padding: EdgeInsets.zero, child: ExpansionTile(shape: const Border(), leading: const Icon(Icons.picture_as_pdf_outlined), title: Text(tr('Накладная'), style: const TextStyle(fontWeight: FontWeight.w800)), childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8), children: [InvoiceBlock(o)])),
             ])),
           );
         },

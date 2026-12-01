@@ -17,7 +17,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Фото товара и логотип компании</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Фото товара</string>
+	<string>Сканирование QR при доставке и фото товара</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Связь с сервером Zakup.KG в вашей сети</string>
 	<key>CFBundleDisplayName</key>
