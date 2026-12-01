@@ -1,0 +1,162 @@
+/// <reference path="../pb_data/types.d.ts" />
+
+// Заказы и строки заказа.
+// Заказ со строками отправляется одним пакетным запросом (POST /api/batch):
+// сначала заказ, потом строки. Либо сохраняется всё, либо ничего.
+
+// ---------- Новый заказ ----------
+onRecordCreateRequest((e) => {
+  const z = require(`${__hooks}/lib/zakup.js`);
+  const r = e.record;
+
+  if (!z.setting(e.app, "accept_orders")) {
+    throw new BadRequestError("Приём заказов сейчас выключен.");
+  }
+  if (r.getBool("urgent") && !z.setting(e.app, "urgent_orders")) {
+    throw new BadRequestError("Срочные заказы сейчас выключены.");
+  }
+
+  const supplier = e.app.findRecordById("companies", r.getString("supplier"));
+  if (supplier.getString("type") !== "supplier" || supplier.getString("status") !== "active") {
+    throw new BadRequestError("Этот поставщик сейчас не принимает заказы.");
+  }
+  const shop = e.app.findRecordById("companies", r.getString("shop"));
+  if (shop.getString("type") !== "shop") {
+    throw new BadRequestError("Заказ может сделать только магазин.");
+  }
+
+  // Всё служебное ставит сервер.
+  r.set("number", z.nextOrderNumber(e.app));
+  r.set("status", "new");
+  r.set("total", 0);
+  r.set("paid", false);
+  r.set("paid_at", "");
+  r.set("accepted_at", "");
+  r.set("delivered_at", "");
+  r.set("delivery_date", "");
+  r.set("courier", "");
+  r.set("courier_name", "");
+  r.set("reject_reason", "");
+  r.set("reject_comment", "");
+
+  e.next();
+
+  z.notify(e.app, {
+    company: r.getString("supplier"),
+    kind: "new_order",
+    text: (r.getBool("urgent") ? "Новый срочный заказ № " : "Новый заказ № ") +
+      z.orderNumberText(r.getInt("number")) + " от " + shop.getString("name"),
+    from_company: r.getString("shop"),
+    order: r.id,
+  });
+}, "orders");
+
+// ---------- Изменение заказа ----------
+onRecordUpdateRequest((e) => {
+  const z = require(`${__hooks}/lib/zakup.js`);
+  const r = e.record;
+  const old = r.original();
+
+  for (const f of ["shop", "supplier", "number", "total", "urgent", "wanted_date"]) {
+    if (String(r.get(f)) !== String(old.get(f))) {
+      throw new BadRequestError("Поле «" + f + "» в заказе менять нельзя.");
+    }
+  }
+
+  const from = old.getString("status");
+  const to = r.getString("status");
+  if (from !== to) {
+    if (z.NEXT_STATUS[from].indexOf(to) === -1) {
+      throw new BadRequestError("Статус заказа нельзя сменить с «" + from + "» на «" + to + "».");
+    }
+    if (to === "in_work") r.set("accepted_at", new DateTime());
+    if (to === "delivered") r.set("delivered_at", new DateTime());
+    if (to === "rejected" && !r.getString("reject_reason")) {
+      throw new BadRequestError("Укажите причину отказа.");
+    }
+  }
+
+  if (r.getBool("paid") !== old.getBool("paid")) {
+    if (r.getBool("paid") && to !== "delivered") {
+      throw new BadRequestError("Оплату можно отметить только у доставленного заказа.");
+    }
+    r.set("paid_at", r.getBool("paid") ? new DateTime() : "");
+  }
+
+  const courierId = r.getString("courier");
+  if (courierId !== old.getString("courier")) {
+    if (to === "delivered" || to === "rejected") {
+      throw new BadRequestError("Доставщика можно менять только у нового заказа или заказа в работе.");
+    }
+    if (courierId) {
+      const courier = e.app.findRecordById("users", courierId);
+      if (courier.getString("role") !== "courier" || courier.getString("company") !== r.getString("supplier")) {
+        throw new BadRequestError("Это не доставщик этого поставщика.");
+      }
+      r.set("courier_name", courier.getString("name"));
+    } else {
+      r.set("courier_name", "");
+    }
+  }
+
+  e.next();
+
+  const num = z.orderNumberText(r.getInt("number"));
+  const shopId = r.getString("shop");
+  const supplierId = r.getString("supplier");
+  if (from !== to) {
+    if (to === "in_work") z.notify(e.app, { company: shopId, kind: "accepted", text: "Заказ № " + num + " принят", from_company: supplierId, order: r.id });
+    if (to === "rejected") z.notify(e.app, { company: shopId, kind: "rejected", text: "Заказ № " + num + " отклонён", from_company: supplierId, order: r.id });
+    if (to === "delivered") {
+      z.notify(e.app, { company: shopId, kind: "delivered", text: "Заказ № " + num + " доставлен", from_company: supplierId, order: r.id });
+      z.notify(e.app, { company: supplierId, kind: "delivered", text: "Заказ № " + num + " доставлен", from_company: shopId, order: r.id });
+    }
+  }
+  if (r.getBool("paid") && !old.getBool("paid")) {
+    z.notify(e.app, { company: shopId, kind: "payment", text: "Оплата по заказу № " + num + " отмечена", from_company: supplierId, order: r.id });
+  }
+}, "orders");
+
+// ---------- Строка заказа ----------
+onRecordCreateRequest((e) => {
+  const z = require(`${__hooks}/lib/zakup.js`);
+  const r = e.record;
+
+  const order = e.app.findRecordById("orders", r.getString("order"));
+  if (order.getString("status") !== "new") {
+    throw new BadRequestError("В заказ, который уже в работе, нельзя добавить товар.");
+  }
+  const product = e.app.findRecordById("products", r.getString("product"));
+  if (product.getString("supplier") !== order.getString("supplier")) {
+    throw new BadRequestError("Товар другого поставщика нельзя добавить в этот заказ.");
+  }
+  if (!product.getBool("in_stock") || product.getBool("hidden") || product.getBool("archived")) {
+    throw new BadRequestError("Товара «" + product.getString("name") + "» сейчас нет в каталоге.");
+  }
+
+  const qty = r.getFloat("qty");
+  const pack = product.getString("pack_type");
+  if (pack !== "kg" && Math.floor(qty) !== qty) {
+    throw new BadRequestError("Количество должно быть целым.");
+  }
+
+  // Название, цена и единица — из товара на сервере, а не из приложения.
+  r.set("name", product.getString("name"));
+  r.set("price", product.getFloat("price"));
+  r.set("unit", z.PACK_UNIT[pack] || pack);
+  const volume = product.getFloat("volume");
+  const vUnit = product.getString("volume_unit");
+  r.set("volume_text", volume ? String(volume) + " " + (z.VOLUME_UNIT[vUnit] || vUnit) : "");
+
+  e.next();
+
+  z.recalcOrderTotal(e.app, order.id);
+}, "order_items");
+
+// Поставщик убрал строку — сумма пересчитывается.
+onRecordDeleteRequest((e) => {
+  const z = require(`${__hooks}/lib/zakup.js`);
+  const orderId = e.record.getString("order");
+  e.next();
+  z.recalcOrderTotal(e.app, orderId);
+}, "order_items");
