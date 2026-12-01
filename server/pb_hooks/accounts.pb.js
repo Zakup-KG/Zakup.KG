@@ -25,6 +25,10 @@ onRecordCreateRequest((e) => {
 
 onRecordUpdateRequest((e) => {
   const z = require(`${__hooks}/lib/zakup.js`);
+  // Заблокированный аккаунт сразу выходит со всех устройств.
+  if (e.record.getBool("blocked") && !e.record.original().getBool("blocked")) {
+    e.record.refreshTokenKey();
+  }
   if (e.record.getString("company") !== e.record.original().getString("company") ||
       e.record.getString("role") !== e.record.original().getString("role")) {
     z.checkOneAccountPerCompany(e.app, e.record);
@@ -80,3 +84,15 @@ onRecordCreateRequest((e) => {
   }
   e.next();
 }, "products");
+
+// ---------- Сотрудники Zakup.KG ----------
+// Сотрудник не может отключить доступ сам себе (иначе можно остаться без админов).
+onRecordUpdateRequest((e) => {
+  if (e.auth && e.auth.collection().name === "admins" && e.auth.id === e.record.id && !e.record.getBool("active")) {
+    throw new BadRequestError("Нельзя отключить доступ самому себе.");
+  }
+  if (!e.record.getBool("active") && e.record.original().getBool("active")) {
+    e.record.refreshTokenKey();
+  }
+  e.next();
+}, "admins");

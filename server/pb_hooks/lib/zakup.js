@@ -27,6 +27,13 @@ function isAdmin(e) {
   return authCollection(e) === "admins";
 }
 
+// Для своих маршрутов админки: только вошедший активный админ.
+function requireActiveAdmin(e) {
+  if (!isAdmin(e) || !e.auth.getBool("active")) {
+    throw new ForbiddenError("Только для сотрудников Zakup.KG.");
+  }
+}
+
 function setting(app, key) {
   try {
     return app.findFirstRecordByData("settings", "key", key).getBool("enabled");
@@ -93,31 +100,79 @@ function audit(app, adminId, action, target, reason) {
   app.save(r);
 }
 
-// Понятное описание действия админа для журнала.
+// Понятное описание действия админа для журнала. null — действие в журнал не пишется.
+const COLLECTION_NAMES = {
+  companies: "компания", users: "аккаунт", admins: "сотрудник", categories: "категория",
+  reject_reasons: "причина отказа", products: "товар", orders: "заказ", order_items: "строка заказа",
+  support_tickets: "обращение", ticket_messages: "сообщение в обращении", profile_change_requests: "запрос на изменение",
+  legal_documents: "документ", broadcasts: "рассылка", settings: "функция приложения",
+};
+const SETTING_NAMES = { accept_orders: "Приём заказов", urgent_orders: "Срочные заказы", qr_delivery: "Доставка по QR" };
+const DOC_KINDS = { offer: "Публичная оферта", agreement: "Пользовательское соглашение", privacy: "Политика конфиденциальности" };
+const AUDIENCE = { all: "всем", suppliers: "поставщикам", shops: "магазинам" };
+
 function describeAdminAction(e, verb) {
   const r = e.record;
   const name = r.collection().name;
-  const label = r.getString("name") || r.getString("text") || r.getString("key") || r.id;
-  let action = verb + ": " + name;
+  const was = verb === "Изменил" ? r.original() : null;
+  const changed = (f) => was && String(r.get(f)) !== String(was.get(f));
+  const label = r.getString("name") || r.getString("text") || r.getString("subject") || r.id;
+  let action = verb + ": " + (COLLECTION_NAMES[name] || name);
+  let target = label;
   let reason = "";
 
-  if (name === "companies" && r.getString("status") === "blocked" && r.original().getString("status") !== "blocked") {
-    action = "Заблокировал компанию";
-    reason = r.getString("block_reason");
-  } else if (name === "companies" && r.getString("status") === "active" && r.original().getString("status") !== "active") {
-    action = "Одобрил компанию";
-  } else if (name === "users" && r.getBool("blocked") && !r.original().getBool("blocked")) {
-    action = "Заблокировал аккаунт";
-    reason = r.getString("block_reason");
-  } else if ((name === "users" || name === "admins") && verb === "Изменил" && e.requestInfo().body["password"]) {
-    action = "Сбросил пароль";
-  } else if (name === "products" && r.getBool("hidden") && !r.original().getBool("hidden")) {
-    action = "Скрыл товар";
-    reason = r.getString("hidden_reason");
-  } else if (name === "profile_change_requests" && r.getString("status") !== r.original().getString("status")) {
-    action = r.getString("status") === "approved" ? "Одобрил запрос на изменение" : "Отклонил запрос на изменение";
+  if (name === "companies") {
+    target = r.getString("name");
+    if (changed("status")) {
+      const to = r.getString("status"), from = was.getString("status");
+      if (to === "blocked") { action = from === "pending" ? "Отклонил заявку компании" : "Заблокировал компанию"; reason = r.getString("block_reason"); }
+      if (to === "active") action = from === "pending" ? "Одобрил компанию" : "Разблокировал компанию";
+    }
+  } else if (name === "users" || name === "admins") {
+    target = r.getString("name") + ", " + r.getString("phone");
+    if (verb === "Создал" && name === "admins") action = "Добавил сотрудника";
+    else if (verb === "Изменил" && e.requestInfo().body["password"]) action = "Сбросил пароль";
+    else if (changed("blocked")) { action = r.getBool("blocked") ? "Заблокировал аккаунт" : "Разблокировал аккаунт"; reason = r.getString("block_reason"); }
+    else if (changed("active")) action = r.getBool("active") ? "Включил доступ сотруднику" : "Отключил доступ сотруднику";
+  } else if (name === "products") {
+    if (changed("hidden")) { action = r.getBool("hidden") ? "Скрыл товар" : "Вернул товар в каталог"; reason = r.getString("hidden_reason"); }
+  } else if (name === "orders") {
+    target = "Заказ № " + orderNumberText(r.getInt("number"));
+    if (changed("status")) {
+      action = r.getString("status") === "rejected" ? "Отменил заказ" : "Сменил статус заказа на «" + r.getString("status") + "»";
+      reason = r.getString("reject_comment");
+    }
+  } else if (name === "profile_change_requests") {
+    try { target = e.app.findRecordById("companies", r.getString("company")).getString("name"); } catch (_) {}
+    if (changed("status")) {
+      action = r.getString("status") === "approved" ? "Одобрил изменение данных" : "Отклонил изменение данных";
+      reason = r.getString("reject_reason");
+    }
+  } else if (name === "support_tickets") {
+    target = "Обращение: " + r.getString("subject");
+    if (changed("status")) action = r.getString("status") === "closed" ? "Закрыл обращение" : "Открыл обращение снова";
+  } else if (name === "ticket_messages") {
+    if (verb === "Создал") {
+      action = "Ответил на обращение";
+      try { target = e.app.findRecordById("support_tickets", r.getString("ticket")).getString("subject"); } catch (_) {}
+    } else {
+      return null; // отметка «прочитано» в журнал не пишется
+    }
+  } else if (name === "legal_documents" && verb === "Создал") {
+    action = "Опубликовал новую версию документа";
+    target = (DOC_KINDS[r.getString("kind")] || r.getString("kind")) + " " + r.getString("version");
+  } else if (name === "settings") {
+    target = SETTING_NAMES[r.getString("key")] || r.getString("key");
+    if (changed("enabled")) action = r.getBool("enabled") ? "Включил функцию" : "Выключил функцию";
+  } else if (name === "broadcasts") {
+    action = "Отправил рассылку " + (AUDIENCE[r.getString("audience")] || "");
+  } else if (name === "categories" || name === "reject_reasons") {
+    const what = name === "categories" ? "категорию" : "причину отказа";
+    if (verb === "Создал") action = "Добавил " + what;
+    else if (changed("active")) action = (r.getBool("active") ? "Вернул " : "Убрал ") + what;
+    else action = "Изменил " + what;
   }
-  return { action: action, target: name + " / " + label, reason: reason };
+  return { action: action, target: target, reason: reason };
 }
 
 module.exports = {
@@ -128,6 +183,7 @@ module.exports = {
   COMPANY_REQUEST_FIELDS,
   isUser,
   isAdmin,
+  requireActiveAdmin,
   setting,
   orderNumberText,
   nextOrderNumber,
