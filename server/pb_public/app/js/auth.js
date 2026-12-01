@@ -10,7 +10,11 @@ $$('[data-eye]').forEach(b => b.addEventListener('click', () => {
   $$('[data-pw]', b.closest('form')).forEach(i => { i.type = show ? 'text' : 'password'; });
   b.setAttribute('aria-pressed', show); b.classList.toggle('on', show); b.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль');
 }));
-$$('[data-auth]').forEach(b => b.addEventListener('click', () => { if (b.dataset.auth === 'a-register') setRegMode(false); go(b.dataset.auth, b.dataset.auth === 'a-login' ? 'fade' : 'push'); }));
+$$('[data-auth]').forEach(b => b.addEventListener('click', () => {
+  // Ушли из незавершённой регистрации: выйти из аккаунта без компании, чтобы он не мешал новой попытке.
+  if (b.dataset.auth === 'a-login' && regComplete) { pb.authStore.clear(); S.me = null; S.role = null; }
+  if (b.dataset.auth === 'a-register') setRegMode(false);
+  go(b.dataset.auth, b.dataset.auth === 'a-login' ? 'fade' : 'push'); }));
 
 function busy(btn, on, text) { if (!btn) return; if (on) { btn.dataset.t = btn.textContent; btn.textContent = text || 'Подождите…'; btn.disabled = true; } else { btn.textContent = btn.dataset.t || btn.textContent; btn.disabled = false; } }
 
@@ -192,6 +196,8 @@ $('#reg-form').addEventListener('submit', async e => {
   try {
     if (!regComplete) {
       const phone = fullPhone(d);
+      // Новая регистрация всегда начинается без входа: старый вход (например, прошлая попытка) мешает создать аккаунт.
+      pb.authStore.clear();
       try {
         await pb.collection('users').create({ phone, name, role: regRole, password: pw, passwordConfirm: pw, language: store.get('zk-lang', 'ru') === 'ky' ? 'ky' : 'ru' });
       } catch (ex) {
@@ -202,12 +208,15 @@ $('#reg-form').addEventListener('submit', async e => {
         if (pb.authStore.record.company) { pb.authStore.clear(); throw new Error('Этот номер уже зарегистрирован. Войдите или восстановите пароль.'); }
       }
       if (!pb.authStore.isValid) await pb.collection('users').authWithPassword(phone, pw);
-      S.me = pb.authStore.record;
+      S.me = pb.authStore.record; S.role = S.me.role;
+      try { await acceptDocs(Object.values(await loadDocs(true))); } catch (_) {}
+      // Аккаунт уже есть. Если компания не сохранится (например, такой ИНН уже есть), человек исправит данные
+      // и нажмёт ещё раз: создастся только компания, второй аккаунт не нужен.
+      setRegMode(true);
     }
     await pb.collection('companies').create({ name, inn, address: addr, phone: S.me.phone });
     await pb.collection('users').authRefresh();
     S.me = pb.authStore.record;
-    if (!regComplete) { try { await acceptDocs(Object.values(await loadDocs(true))); } catch (_) {} }
     ['#reg-name', '#reg-inn', '#reg-addr', '#reg-phone', '#reg-pw'].forEach(k => { $(k).value = ''; }); $('#reg-agree').checked = false;
     busy(btn, false);
     toast('Заявка отправлена. Zakup.KG проверит компанию');
@@ -216,6 +225,7 @@ $('#reg-form').addEventListener('submit', async e => {
   } catch (ex) {
     busy(btn, false);
     er.textContent = ex instanceof Error && !ex.status ? ex.message : errText(ex); er.hidden = false;
+    if (regComplete && S.me) er.textContent += '. Аккаунт уже создан: исправьте данные компании и нажмите ещё раз.';
   }
 });
 

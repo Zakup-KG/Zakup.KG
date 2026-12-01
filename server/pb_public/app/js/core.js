@@ -120,12 +120,20 @@ export function errText(err) {
   const data = err.response && err.response.data;
   if (data && typeof data === 'object') {
     for (const [k, v] of Object.entries(data)) {
+      if (v && v.code === 'validation_not_unique') return NOT_UNIQUE[k] || (FIELD[k] || k) + ': уже занято';
+      if (v && k === 'inn' && /^validation_/.test(v.code || '')) return 'ИНН: нужно 14 цифр';
+      if (v && v.code === 'validation_required') return (FIELD[k] || k) + ': заполните поле';
       if (v && v.message) return (FIELD[k] ? FIELD[k] + ': ' : '') + v.message;
       if (v && typeof v === 'object') { const f = Object.values(v)[0]; if (f && f.response) return errText({ response: f.response }); }
     }
   }
-  return (err.response && err.response.message) || err.message || 'Ошибка';
+  const m = (err.response && err.response.message) || err.message || '';
+  // Общие ответы сервера без подробностей — понятным текстом
+  if (/^Failed to (create|update) record/.test(m)) return 'Не удалось сохранить: нет прав или данные не подходят';
+  if (/^Failed to authenticate/.test(m)) return 'Неверный номер или пароль';
+  return m || 'Ошибка';
 }
+const NOT_UNIQUE = { inn: 'Такой ИНН уже зарегистрирован', phone: 'Этот номер уже зарегистрирован', barcode: 'Такой штрихкод уже есть' };
 const FIELD = { phone: 'Телефон', inn: 'ИНН', name: 'Название', password: 'Пароль', address: 'Адрес', photos: 'Фото', price: 'Цена', barcode: 'Штрихкод' };
 export async function act(fn, okText) {
   try { const r = await fn(); if (okText) toast(okText); return r === undefined ? true : r; }
