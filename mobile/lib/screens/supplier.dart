@@ -14,7 +14,7 @@ import '../ui.dart';
 import 'auth.dart';
 import 'docs.dart';
 import 'home.dart';
-import 'shop.dart' show viewBtn;
+import 'shop.dart' show viewBtn, gridView;
 
 // =====================================================================
 //                               ЗАКАЗЫ
@@ -53,7 +53,7 @@ class _SupplierOrdersState extends State<SupplierOrders> {
   Widget build(BuildContext context) {
     final z = zk(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Заказы')), actions: const [BellButton()]),
+      appBar: AppBar(title: Text(tr('Заказы')), actions: [viewBtn('orders', () => setState(() {}), def: 'list'), const BellButton()]),
       body: Column(children: [
         pendingBanner(context, 'supplier', app.co),
         Expanded(child: Loader<({List<int> counts, List<J> items, int total})>(
@@ -65,32 +65,10 @@ class _SupplierOrdersState extends State<SupplierOrders> {
             const Gap(8),
             Expanded(child: pullList(onRefresh: reload, children: [
               if (d.items.isEmpty) EmptyBox(Icons.receipt_long_outlined, tr(f == 'new' ? 'Новых заказов нет' : f == 'work' ? 'Нет заказов в работе' : 'Пока нет завершённых заказов')),
-              ...spaced([
-                for (final o in d.items)
-                  ZCard(
-                    padding: const EdgeInsets.all(14),
-                    border: o['status'] == 'new' ? (o['urgent'] == true ? z.warn : z.blue.withValues(alpha: .5)) : null,
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SupplierOrderScreen('${o['id']}'))),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      Row(children: [Expanded(child: Muted('№ ${orderNo(o['number'])}', size: 13)), orderPill(o)]),
-                      const Gap(4),
-                      Bold('${shopOf(o)['name'] ?? ''}', size: 16),
-                      const Gap(4),
-                      Row(children: [
-                        Expanded(child: Muted('${tr(posWord(items(o).length))}, ${tr(ago(o['created']))}${o['payment'] == 'defer' ? ', ${tr('в отсрочку')}' : ''}', size: 12)),
-                        Bold('${fmt(numOf(o['total']))} с'),
-                      ]),
-                      if (o['status'] == 'in_work') ...[
-                        const Gap(6),
-                        Row(children: [
-                          Icon(Icons.local_shipping_outlined, size: 16, color: '${o['courier'] ?? ''}'.isEmpty ? z.red : z.green),
-                          const Gap(6),
-                          Text('${o['courier'] ?? ''}'.isEmpty ? tr('Доставщик не назначен') : shortName(o['courier_name']), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: '${o['courier'] ?? ''}'.isEmpty ? z.red : z.green)),
-                        ]),
-                      ],
-                    ]),
-                  ),
-              ], 10),
+              if (gridView('orders', 'list'))
+                twoCols([for (final o in d.items) oCard(context, o, z, true)])
+              else
+                ...spaced([for (final o in d.items) oCard(context, o, z, false)], 10),
               if (d.total > d.items.length) Padding(padding: const EdgeInsets.only(top: 12), child: OutlinedButton(onPressed: () => setState(() { page++; _k++; }), child: Text('${tr('Показать ещё')} (${d.items.length} ${tr('из')} ${d.total})'))),
             ])),
           ]),
@@ -98,6 +76,45 @@ class _SupplierOrdersState extends State<SupplierOrders> {
       ]),
     );
   }
+}
+
+/// Карточка заказа в списке поставщика. grid — компактная плитка для вида «блоками».
+Widget oCard(BuildContext context, J o, Zk z, bool grid) => ZCard(
+      padding: EdgeInsets.all(grid ? 12 : 14),
+      border: o['status'] == 'new' ? (o['urgent'] == true ? z.warn : z.blue.withValues(alpha: .5)) : null,
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SupplierOrderScreen('${o['id']}'))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (grid) ...[Muted('№ ${orderNo(o['number'])}', size: 13), const Gap(4), Align(alignment: Alignment.centerLeft, child: orderPill(o))] else Row(children: [Expanded(child: Muted('№ ${orderNo(o['number'])}', size: 13)), orderPill(o)]),
+        const Gap(4),
+        Bold('${shopOf(o)['name'] ?? ''}', size: grid ? 15 : 16, maxLines: grid ? 2 : null),
+        const Gap(4),
+        if (grid) ...[
+          Muted('${tr(posWord(items(o).length))}, ${tr(ago(o['created']))}${o['payment'] == 'defer' ? ', ${tr('в отсрочку')}' : ''}', size: 12),
+          const Gap(2),
+          Bold('${fmt(numOf(o['total']))} с'),
+        ] else
+          Row(children: [
+            Expanded(child: Muted('${tr(posWord(items(o).length))}, ${tr(ago(o['created']))}${o['payment'] == 'defer' ? ', ${tr('в отсрочку')}' : ''}', size: 12)),
+            Bold('${fmt(numOf(o['total']))} с'),
+          ]),
+        if (o['status'] == 'in_work') ...[
+          const Gap(6),
+          Row(children: [
+            Icon(Icons.local_shipping_outlined, size: 16, color: '${o['courier'] ?? ''}'.isEmpty ? z.red : z.green),
+            const Gap(6),
+            Flexible(child: Text('${o['courier'] ?? ''}'.isEmpty ? tr('Доставщик не назначен') : shortName(o['courier_name']), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: '${o['courier'] ?? ''}'.isEmpty ? z.red : z.green))),
+          ]),
+        ],
+      ]),
+    );
+
+/// Две колонки плиток, как в макете MVP (плитки разной высоты не оставляют дыр)
+Widget twoCols(List<Widget> cards) {
+  final l = <Widget>[], r = <Widget>[];
+  for (var i = 0; i < cards.length; i++) {
+    (i.isEven ? l : r).add(Padding(padding: const EdgeInsets.only(bottom: 10), child: cards[i]));
+  }
+  return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: Column(children: l)), const SizedBox(width: 10), Expanded(child: Column(children: r))]);
 }
 
 // ---------- Заказ поставщика ----------
@@ -542,7 +559,24 @@ class _ProductEditorState extends State<ProductEditor> {
         label('Наименование'),
         TextField(controller: name, decoration: InputDecoration(hintText: tr('Например: Молоко Ак-Сүт 2,5%'))),
         label('Штрихкод', 'Не обязательно'),
-        TextField(controller: code, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(13)], decoration: const InputDecoration(hintText: 'EAN-13')),
+        TextField(
+          controller: code,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(13)],
+          decoration: InputDecoration(
+            hintText: 'EAN-13',
+            suffixIcon: IconButton(
+              tooltip: tr('Сканировать штрихкод'),
+              icon: const Icon(Icons.qr_code_scanner),
+              onPressed: () async {
+                final v = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const ScanScreen.barcode(hint: 'Наведите камеру на штрихкод товара')));
+                if (v == null || !mounted) return;
+                final d = v.replaceAll(RegExp(r'\D'), '');
+                setState(() => code.text = d.length > 13 ? d.substring(0, 13) : d);
+              },
+            ),
+          ),
+        ),
         label('Категория'),
         Wrap(spacing: 8, runSpacing: 8, children: [for (final k in app.cats) ChoiceChip(label: Text(tr('${k['name']}')), selected: k['id'] == cat, onSelected: (_) => setState(() => cat = '${k['id']}'))]),
         label('Объём или вес'),

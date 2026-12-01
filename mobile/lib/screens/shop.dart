@@ -107,8 +107,11 @@ Widget productGrid(BuildContext context, List<J> list, bool grid) {
   );
 }
 
-Widget viewBtn(String key, VoidCallback changed) {
-  final grid = (prefs.getString('zk-v-$key') ?? 'grid') == 'grid';
+/// Вид списка: блоками (grid) или списком. По умолчанию как в макете MVP.
+bool gridView(String key, [String def = 'grid']) => (prefs.getString('zk-v-$key') ?? def) == 'grid';
+
+Widget viewBtn(String key, VoidCallback changed, {String def = 'grid'}) {
+  final grid = gridView(key, def);
   return IconButton(
     tooltip: tr(grid ? 'Показать списком' : 'Показать блоками'),
     icon: Icon(grid ? Icons.view_list_outlined : Icons.grid_view_outlined),
@@ -173,6 +176,15 @@ class _BrowseState extends State<_Browse> {
 
   void again() => setState(() { _k++; });
 
+  // Сканер штрихкода: найденный код подставляется в поиск
+  Future<void> scan() async {
+    final code = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const ScanScreen.barcode()));
+    if (code == null || !mounted) return;
+    search.text = code.trim();
+    page = 1;
+    again();
+  }
+
   @override
   Widget build(BuildContext context) {
     final co = app.co ?? {};
@@ -187,11 +199,19 @@ class _BrowseState extends State<_Browse> {
         pendingBanner(context, 'shop', app.co),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-          child: TextField(
-            controller: search,
-            onChanged: (_) => _t = debounce(_t, () { page = 1; again(); }),
-            decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr(widget.feed ? 'Название или штрихкод' : 'Поиск в каталоге'), isDense: true),
-          ),
+          child: Row(children: [
+            Expanded(
+              child: TextField(
+                controller: search,
+                onChanged: (_) => _t = debounce(_t, () { page = 1; again(); }),
+                decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr(widget.feed ? 'Название или штрихкод' : 'Поиск в каталоге'), isDense: true),
+              ),
+            ),
+            if (widget.feed) ...[
+              const Gap(10),
+              SizedBox(width: 48, height: 48, child: IconButton.filled(tooltip: tr('Сканер штрихкодов'), style: IconButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))), icon: const Icon(Icons.qr_code_scanner), onPressed: scan)),
+            ],
+          ]),
         ),
         if (widget.feed)
           Chips<String>(options: const [('all', 'Все'), ('new', 'Новинки'), ('sale', 'Скидки')], value: filter, onPick: (v) { filter = v; search.clear(); page = 1; again(); })

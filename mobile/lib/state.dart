@@ -7,6 +7,7 @@ import 'package:pocketbase/pocketbase.dart';
 
 import 'core.dart';
 import 'i18n.dart';
+import 'push.dart';
 
 class CartItem {
   String pid;
@@ -63,8 +64,32 @@ class AppState extends ChangeNotifier {
     loadCart();
     startLive();
     refreshBadges();
+    _startPush();
     notifyListeners();
     return true;
+  }
+
+  // Push-уведомления: при первом входе старые уведомления не всплывают, дальше приходят новые.
+  Future<void> _startPush() async {
+    try {
+      if ((prefs.getString('zk-push-last') ?? '').isEmpty) {
+        final r = await pb.collection('notifications').getList(page: 1, perPage: 1, sort: '-created', fields: 'created');
+        await markPushSeen(prefs, r.items.isEmpty ? DateTime.now().toUtc().toIso8601String().replaceFirst('T', ' ') : '${r.items.first.data['created']}');
+      }
+      await enablePush();
+    } catch (_) {}
+  }
+
+  /// Проверить новые уведомления (на случай, если живое соединение прервалось) и показать их push.
+  Future<void> checkPush() async {
+    try {
+      final last = prefs.getString('zk-push-last') ?? '';
+      final f = last.isEmpty ? 'read = false' : pf('read = false && created > {:t}', {'t': last});
+      final r = await pb.collection('notifications').getList(page: 1, perPage: 10, filter: f, sort: 'created', fields: 'id,text,created');
+      for (final n in r.items) {
+        await pushNotification(prefs, n.toJson(), front: appInFront);
+      }
+    } catch (_) {}
   }
 
   Future<void> login(String phone, String pw) async {
@@ -73,6 +98,7 @@ class AppState extends ChangeNotifier {
 
   void logout() {
     stopLive();
+    disablePush();
     pb.authStore.clear();
     me = null;
     co = null;
@@ -167,12 +193,21 @@ class AppState extends ChangeNotifier {
       final r = e.record?.toJson() ?? {};
       switch (col) {
         case 'notifications':
-          if (e.action == 'create' && r['text'] != null) toasts.add('${r['text']}');
+          if (e.action == 'create' && r['text'] != null) {
+            if (appInFront) toasts.add('${r['text']}');
+            pushNotification(prefs, r, front: appInFront);
+          }
           notifTick.value++;
           refreshBadges();
         case 'ticket_messages':
           supportTick.value++;
-          if (e.action == 'create' && fromSupport(r)) toasts.add(tr('Новый ответ поддержки'));
+          if (e.action == 'create' && fromSupport(r)) {
+            if (appInFront) {
+              toasts.add(tr('Новый ответ поддержки'));
+            } else {
+              pushSupport('${tr('Новый ответ поддержки')}: ${r['text'] ?? ''}');
+            }
+          }
         case 'companies':
           if (co != null && r['id'] == co!['id']) {
             final was = co!['status'];
@@ -194,6 +229,7 @@ class AppState extends ChangeNotifier {
       ordersTick.value++;
       notifTick.value++;
       refreshBadges();
+      checkPush();
     });
     for (final c in ['notifications', 'orders', 'ticket_messages', 'companies', 'settings']) {
       try {
