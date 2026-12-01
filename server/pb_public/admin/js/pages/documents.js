@@ -1,5 +1,6 @@
 // Справочники → Документы: версии оферты, соглашения и политики, загрузка файла новой версии.
 import { pb, $, esc, ic, tag, fmtDate, todayISO, fmtSize, errText, toast, modal } from '../core.js';
+// Подключается в разделе «Справочники» (dicts.js).
 
 export const KINDS = [
   ['offer', 'Публичная оферта'],
@@ -31,7 +32,7 @@ function nextVersion(kind) {
   return m ? m[1] + (+m[2] + 1) + m[3] : last.version + '.1';
 }
 
-async function load() {
+export async function loadDocs() {
   docs = await pb.collection('legal_documents').getFullList({ sort: '-published_at,-created', fields: 'id,collectionId,collectionName,kind,version,published_at,file,body' });
   usersTotal = (await pb.collection('users').getList(1, 1, { fields: 'id' })).totalItems;
   const counts = await Promise.all(docs.map(d =>
@@ -39,7 +40,7 @@ async function load() {
   accepted = {}; docs.forEach((d, i) => { accepted[d.id] = counts[i]; });
 }
 
-function view() {
+export function docsView() {
   const cur = currentIds();
   const rows = KINDS.map(([kind, name]) => {
     const list = docs.filter(d => d.kind === kind);
@@ -60,24 +61,11 @@ function view() {
     }).join('');
   }).join('');
   return '<div class="card"><div class="between"><h2>Документы</h2><span class="xs muted">новая версия просит пользователей принять её заново</span></div>' +
-    '<div class="tbl-wrap"><table><thead><tr><th>Документ</th><th>Версия</th><th>Вступает в силу</th><th>Файл</th><th>Приняли</th><th class="r"></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
-    '<div class="card soon-card"><h2>Категории и причины отказа</h2><span class="muted small">Подключим к базе следующим шагом.</span></div>';
-}
-
-export async function documentsPage(root) {
-  root.innerHTML = '<div class="card"><div class="mt-load">Загружаем документы…</div></div>';
-  try {
-    await load();
-  } catch (ex) {
-    root.innerHTML = '<div class="card"><div class="empty">Не удалось загрузить документы: ' + esc(errText(ex)) + '</div><button class="btn ghost sm" data-page="dicts">Повторить</button></div>';
-    return;
-  }
-  root.innerHTML = view();
-  root.onclick = e => { const b = e.target.closest('[data-newver]'); if (b) newVersion(b.dataset.newver, root); };
+    '<div class="tbl-wrap"><table><thead><tr><th>Документ</th><th>Версия</th><th>Вступает в силу</th><th>Файл</th><th>Приняли</th><th class="r"></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
 }
 
 // ---------- Окно «Новая версия» ----------
-function newVersion(kind, root) {
+export function newVersion(kind, after) {
   let file = null;
   modal(
     '<h3>Новая версия документа</h3>' +
@@ -109,7 +97,7 @@ function newVersion(kind, root) {
         return fail('Не удалось сохранить: ' + errText(ex));
       }
       toast(KIND_NAME[k] + ' ' + ver + ' опубликован');
-      documentsPage(root);
+      after();
     });
 
   $('#d-kind').onchange = e => { $('#d-ver').value = nextVersion(e.target.value); };

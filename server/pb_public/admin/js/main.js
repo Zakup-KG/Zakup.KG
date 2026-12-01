@@ -1,66 +1,128 @@
-// Админка Zakup.KG: вход, меню, разделы.
-import { pb, $, ic, toast } from './core.js';
-import { documentsPage } from './pages/documents.js';
+// Админка Zakup.KG: вход, меню, разделы, живые обновления.
+import { pb, $, ic, toast, debounce, count, and, setRerender, modalOpen, reopenDrawer, closeDrawer, closeModal, fmtPhone, errorCard } from './core.js';
+import home from './pages/home.js';
+import companies from './pages/companies.js';
+import users from './pages/users.js';
+import orders from './pages/orders.js';
+import tickets from './pages/tickets.js';
+import catalog from './pages/catalog.js';
+import dicts from './pages/dicts.js';
+import push from './pages/push.js';
+import tech from './pages/tech.js';
+import audit from './pages/audit.js';
+import staff from './pages/staff.js';
 
 // ---------- Меню ----------
-// Разделы без страницы пока показывают заглушку: их переводим на живые данные по очереди.
 const NAV = [
   ['Работа', [['home', 'i-home', 'Главная'], ['companies', 'i-building', 'Компании'], ['users', 'i-users', 'Пользователи'], ['orders', 'i-doc', 'Заказы'], ['tickets', 'i-chat', 'Обращения']]],
-  ['После пилота', [['catalog', 'i-box', 'Каталог'], ['dicts', 'i-list', 'Справочники'], ['push', 'i-bell', 'Рассылки']]],
+  ['Каталог и справочники', [['catalog', 'i-box', 'Каталог'], ['dicts', 'i-list', 'Справочники'], ['push', 'i-bell', 'Рассылки']]],
   ['Система', [['tech', 'i-cpu', 'Функции приложения'], ['audit', 'i-history', 'Журнал действий'], ['staff', 'i-key', 'Сотрудники']]]
 ];
-const PAGES = { dicts: documentsPage };
+// Каждый раздел: render(root) рисует страницу; live — коллекции, при изменении которых раздел обновляется сам.
+const PAGES = { home, companies, users, orders, tickets, catalog, dicts, push, tech, audit, staff };
 const TITLES = {}; NAV.forEach(([, items]) => items.forEach(([k, , t]) => { TITLES[k] = t; }));
-const DEFAULT_PAGE = 'dicts';
+const DEFAULT_PAGE = 'home';
 
 let page = DEFAULT_PAGE;
+let badges = {};
 
 function renderNav() {
   $('#nav').innerHTML = NAV.map(([h, items]) => '<div class="nav-h">' + h + '</div>' + items.map(([k, i, t]) =>
-    '<button class="nav-a' + (k === page ? ' on' : '') + '" data-page="' + k + '">' + ic(i) + t + (PAGES[k] ? '' : '<span class="soon">скоро</span>') + '</button>').join('')).join('');
+    '<button class="nav-a' + (k === page ? ' on' : '') + '" data-page="' + k + '">' + ic(i) + t + (badges[k] ? '<span class="cnt">' + badges[k] + '</span>' : '') + '</button>').join('')).join('');
 }
 
-function soonPage() {
-  return '<div class="card soon-card"><h2>Раздел подключаем к базе</h2><span class="muted">Этот раздел переводим на живые данные следующим шагом. Сейчас работает раздел «Справочники»: документы и их версии.</span><button class="btn ghost sm" data-page="dicts">Открыть справочники</button></div>';
+// Красные счётчики в меню: что ждёт действия команды.
+async function updateBadges() {
+  const late = new Date(Date.now() - 2 * 3600e3);
+  try {
+    const [coPending, coReq, pw, lateOrders, openTickets] = await Promise.all([
+      count('companies', "status = 'pending'"),
+      count('profile_change_requests', "status = 'new'"),
+      count('support_tickets', "kind = 'password_reset' && status = 'open'"),
+      count('orders', and("status = 'new'", pb.filter('created <= {:t}', { t: late }))),
+      count('support_tickets', "kind = 'question' && status = 'open'"),
+    ]);
+    badges = { companies: coPending + coReq, users: pw, orders: lateOrders, tickets: openTickets };
+    renderNav();
+  } catch (ex) { /* счётчики не главное */ }
 }
 
+// Перерисовать раздел, сохранив поле, в котором человек печатает.
+let renderSeq = 0;
 async function render() {
   if (!TITLES[page]) page = DEFAULT_PAGE;
   $('#page-title').textContent = TITLES[page];
   renderNav();
-  const content = $('#content');
-  const p = PAGES[page];
-  if (!p) { content.innerHTML = soonPage(); return; }
-  await p(content);
+  const root = $('#content');
+  const a = document.activeElement, keepId = a && root.contains(a) && a.id ? a.id : null;
+  const caret = keepId && 'selectionStart' in a ? a.selectionStart : null;
+  root.onclick = null; root.onsubmit = null; root.oninput = null; root.onchange = null;
+  const seq = ++renderSeq;
+  try {
+    await PAGES[page].render(root, () => seq === renderSeq);
+  } catch (ex) {
+    if (seq === renderSeq) root.innerHTML = errorCard(ex);
+  }
+  if (keepId && seq === renderSeq) {
+    const el = document.getElementById(keepId);
+    if (el) { el.focus(); try { if (caret != null) el.setSelectionRange(caret, caret); } catch (ex) {} }
+  }
 }
+setRerender(render);
 
 function go(p) {
-  page = p;
-  if (location.hash !== '#' + p) history.replaceState(null, '', '#' + p);
+  page = TITLES[p] ? p : DEFAULT_PAGE;
+  if (location.hash !== '#' + page) history.replaceState(null, '', '#' + page);
   $('#app').classList.remove('nav-open');
+  closeDrawer();
+  window.scrollTo(0, 0);
   render();
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-page]'); if (b) go(b.dataset.page); });
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-page]'); if (b) { go(b.dataset.page); return; }
+  const r = e.target.closest('[data-retry]'); if (r) render();
+});
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h !== page && TITLES[h]) go(h); });
+
+// ---------- Живые обновления ----------
+// Новые заказы, обращения, компании появляются без обновления страницы.
+const LIVE = ['orders', 'companies', 'profile_change_requests', 'support_tickets', 'ticket_messages', 'products', 'users'];
+let changed = new Set();
+const flush = debounce(() => {
+  const cols = changed; changed = new Set();
+  updateBadges();
+  const live = PAGES[page].live || [];
+  if (live.some(c => cols.has(c)) && !modalOpen()) { render(); reopenDrawer(); }
+}, 700);
+async function subscribe() {
+  for (const c of LIVE) {
+    try { await pb.collection(c).subscribe('*', () => { changed.add(c); flush(); }); } catch (ex) { /* без живых обновлений тоже работает */ }
+  }
+}
+// Раз в минуту: «без ответа больше 2 ч» меняется со временем, а не от событий.
+setInterval(() => { if (!$('#app').hidden) updateBadges(); }, 60000);
 
 // ---------- Вход и выход ----------
 const isAdmin = () => pb.authStore.isValid && pb.authStore.record && pb.authStore.record.collectionName === 'admins';
 
 function showLogin(msg) {
+  pb.realtime.unsubscribe().catch(() => {});
   $('#boot').hidden = true; $('#app').hidden = true; $('#login').hidden = false;
-  $('#modal-root').innerHTML = '';
+  closeModal(); closeDrawer();
   const err = $('#login-err'); err.hidden = !msg; err.textContent = msg || '';
   $('#l-pass').value = '';
   $('#l-phone').focus();
 }
 
 function showApp() {
-  const me = pb.authStore.record;
+  const m = pb.authStore.record;
   $('#boot').hidden = true; $('#login').hidden = true; $('#app').hidden = false;
-  $('#me-av').textContent = (me.name || '?').trim().charAt(0).toUpperCase();
-  $('#me-name').textContent = me.name || '';
-  $('#me-phone').textContent = (me.phone || '').replace(/^\+?996(\d{3})(\d{2})(\d{2})(\d{2})$/, '+996 $1 $2 $3 $4');
-  const h = location.hash.slice(1);
-  go(TITLES[h] ? h : DEFAULT_PAGE);
+  $('#me-av').textContent = (m.name || '?').trim().charAt(0).toUpperCase();
+  $('#me-name').textContent = m.name || '';
+  $('#me-phone').textContent = fmtPhone(m.phone);
+  go(location.hash.slice(1));
+  updateBadges();
+  subscribe();
 }
 
 // Сервер отвечает 401 на просроченный или чужой токен: сразу возвращаем на экран входа.
@@ -71,13 +133,6 @@ pb.afterSend = (response, data) => {
   }
   return data;
 };
-
-// Телефон: вводят 9 цифр после +996, показываем группами «500 99 16 20».
-$('#l-phone').addEventListener('input', e => {
-  const d = e.target.value.replace(/\D/g, '').replace(/^996(?=\d{9})/, '').slice(0, 9);
-  e.target.value = d.replace(/^(\d{3})(\d{0,2})(\d{0,2})(\d{0,2}).*/, (m, a, b, c, x) => [a, b, c, x].filter(Boolean).join(' '));
-});
-document.addEventListener('click', e => { const w = e.target.closest && e.target.closest('.phone-inp'); if (w && e.target === w) w.querySelector('input').focus(); });
 
 $('#login-form').addEventListener('submit', async e => {
   e.preventDefault();

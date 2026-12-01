@@ -95,7 +95,7 @@ onRecordCreateRequest((e) => {
   if (!e.auth || e.auth.collection().name !== "admins") return;
   const z = require(`${__hooks}/lib/zakup.js`);
   const d = z.describeAdminAction(e, "Создал");
-  z.audit(e.app, e.auth.id, d.action, d.target, d.reason);
+  if (d) z.audit(e.app, e.auth.id, d.action, d.target, d.reason);
 });
 
 onRecordUpdateRequest((e) => {
@@ -104,7 +104,7 @@ onRecordUpdateRequest((e) => {
   const isAdmin = z.isAdmin(e);
   const d = isAdmin ? z.describeAdminAction(e, "Изменил") : null;
   e.next();
-  if (!isAdmin) return;
+  if (!isAdmin || !d) return;
   z.audit(e.app, e.auth.id, d.action, d.target, d.reason);
 });
 
@@ -113,6 +113,6 @@ onRecordDeleteRequest((e) => {
   const isAdmin = z.isAdmin(e);
   const d = isAdmin ? z.describeAdminAction(e, "Удалил") : null;
   e.next();
-  if (!isAdmin) return;
+  if (!isAdmin || !d) return;
   z.audit(e.app, e.auth.id, d.action, d.target, d.reason);
 });

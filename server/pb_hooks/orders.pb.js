@@ -65,13 +65,15 @@ onRecordUpdateRequest((e) => {
 
   const from = old.getString("status");
   const to = r.getString("status");
+  // Админ Zakup.KG может отменить заказ и в работе; причину пишет текстом.
+  const adminCancel = z.isAdmin(e) && to === "rejected" && from !== to;
   if (from !== to) {
-    if (z.NEXT_STATUS[from].indexOf(to) === -1) {
+    if (z.NEXT_STATUS[from].indexOf(to) === -1 && !(adminCancel && from === "in_work")) {
       throw new BadRequestError("Статус заказа нельзя сменить с «" + from + "» на «" + to + "».");
     }
     if (to === "in_work") r.set("accepted_at", new DateTime());
     if (to === "delivered") r.set("delivered_at", new DateTime());
-    if (to === "rejected" && !r.getString("reject_reason")) {
+    if (to === "rejected" && !r.getString("reject_reason") && !(adminCancel && r.getString("reject_comment").trim())) {
       throw new BadRequestError("Укажите причину отказа.");
     }
   }
@@ -106,7 +108,13 @@ onRecordUpdateRequest((e) => {
   const supplierId = r.getString("supplier");
   if (from !== to) {
     if (to === "in_work") z.notify(e.app, { company: shopId, kind: "accepted", text: "Заказ № " + num + " принят", from_company: supplierId, order: r.id });
-    if (to === "rejected") z.notify(e.app, { company: shopId, kind: "rejected", text: "Заказ № " + num + " отклонён", from_company: supplierId, order: r.id });
+    if (to === "rejected" && adminCancel) {
+      const text = "Заказ № " + num + " отменён Zakup.KG: " + r.getString("reject_comment");
+      z.notify(e.app, { company: shopId, kind: "rejected", text: text, from_company: supplierId, order: r.id });
+      z.notify(e.app, { company: supplierId, kind: "rejected", text: text, from_company: shopId, order: r.id });
+    } else if (to === "rejected") {
+      z.notify(e.app, { company: shopId, kind: "rejected", text: "Заказ № " + num + " отклонён", from_company: supplierId, order: r.id });
+    }
     if (to === "delivered") {
       z.notify(e.app, { company: shopId, kind: "delivered", text: "Заказ № " + num + " доставлен", from_company: supplierId, order: r.id });
       z.notify(e.app, { company: supplierId, kind: "delivered", text: "Заказ № " + num + " доставлен", from_company: shopId, order: r.id });

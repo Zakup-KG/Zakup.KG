@@ -238,5 +238,41 @@ ok(docAccept.status === 200, "пользователь принимает нов
 const log3 = await list("audit_log", admin);
 ok(log3.data.items.some((i) => i.action === "Опубликовал новую версию документа" && i.target === "Публичная оферта t" + run), "публикация документа в журнале");
 
+console.log("Админ-панель");
+const oid2 = ("a" + run + Math.random().toString(36).slice(2) + "000000000000000").slice(0, 15);
+const b2 = await api("POST", "/api/batch", { requests: [
+  { method: "POST", url: "/api/collections/orders/records", body: { id: oid2, shop: shop.company.id, supplier: sup.company.id } },
+  { method: "POST", url: "/api/collections/order_items/records", body: { order: oid2, product: kefir.data.id, qty: 1 } },
+] }, shopToken2);
+ok(b2.status === 200, "ещё один заказ для проверки отмены", b2.data);
+await update("orders", oid2, { status: "in_work" }, sup.token);
+const noReason = await update("orders", oid2, { status: "rejected" }, admin);
+ok(noReason.status >= 400, "админ не может отменить заказ без причины");
+const cancel = await update("orders", oid2, { status: "rejected", reject_comment: "Тест отмены" }, admin);
+ok(cancel.status === 200 && cancel.data.status === "rejected", "админ отменил заказ в работе", cancel.data);
+const supNotes3 = await list("notifications", sup.token);
+ok(supNotes3.data.items.some((n) => n.text.indexOf("отменён Zakup.KG: Тест отмены") !== -1), "поставщик получил уведомление об отмене");
+const log4 = await list("audit_log", admin);
+ok(log4.data.items.some((i) => i.action === "Отменил заказ" && i.reason === "Тест отмены"), "отмена заказа в журнале с причиной");
+
+const req2 = await create("profile_change_requests", { company: shop.company.id, requested_by: shop.user.id, changes: { phone: { old: "", new: "+996700000000" } } }, shopToken2);
+const rej2 = await update("profile_change_requests", req2.data.id, { status: "rejected", reject_reason: "Номер не отвечает" }, admin);
+ok(rej2.status === 200 && rej2.data.reject_reason === "Номер не отвечает", "отказ по запросу на изменение с причиной", rej2.data);
+
+const selfOff = await update("admins", adminRec.id, { active: false }, admin);
+ok(selfOff.status >= 400, "админ не может отключить доступ сам себе");
+
+const phoneR = await api("POST", `/api/zakup/users/${sup.user.id}/phone`, null, admin);
+ok(phoneR.status === 200 && phoneR.data.phone === sup.phone, "админ видит полный телефон (с записью в журнал)");
+const phoneU = await api("POST", `/api/zakup/users/${sup.user.id}/phone`, null, shopToken2);
+ok(phoneU.status >= 400, "пользователь не может смотреть чужие телефоны");
+const supOld = await login("users", sup.phone, "pass12345");
+const logout = await api("POST", `/api/zakup/users/${sup.user.id}/logout`, null, admin);
+ok(logout.status === 200, "админ завершил сеансы пользователя");
+const refresh = await api("POST", "/api/collections/users/auth-refresh", null, supOld);
+ok(refresh.status === 401, "после завершения сеансов старый вход не работает");
+const log5 = await list("audit_log", admin);
+ok(log5.data.items.some((i) => i.action === "Завершил сеансы") && log5.data.items.some((i) => i.action === "Открыл полный телефон"), "сеансы и просмотр телефона в журнале");
+
 console.log(`\nИтого: ${passed} ok, ${failed} fail`);
 process.exit(failed ? 1 : 0);

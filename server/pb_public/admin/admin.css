@@ -235,3 +235,11 @@ td.r,th.r{text-align:right}
 a.linkbtn{text-decoration:none;display:inline-flex;align-items:center;gap:4px}
 .soon-card{align-items:flex-start}
 .mt-load{padding:24px;text-align:center;color:var(--muted)}
+.chat .t-list{max-height:640px}
+.msgs{max-height:480px}
+.t-filter{padding:10px 12px;border-bottom:1px solid var(--line)}
+.dot-new{width:8px;height:8px;border-radius:4px;background:var(--red);display:inline-block}
+.thumb{width:40px;height:40px;border-radius:8px;object-fit:cover;background:var(--soft);display:block}
+.photos{display:flex;gap:8px;flex-wrap:wrap}.photos img{width:120px;height:120px;border-radius:10px;object-fit:cover;background:var(--soft)}
+.list > div.off{opacity:.55}
+a.btn{text-decoration:none}
