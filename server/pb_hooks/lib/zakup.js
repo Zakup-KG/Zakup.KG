@@ -114,6 +114,10 @@ function describeAdminAction(e, verb) {
   } else if (name === "products" && r.getBool("hidden") && !r.original().getBool("hidden")) {
     action = "Скрыл товар";
     reason = r.getString("hidden_reason");
+  } else if (name === "legal_documents" && verb === "Создал") {
+    const kinds = { offer: "Публичная оферта", agreement: "Пользовательское соглашение", privacy: "Политика конфиденциальности" };
+    action = "Опубликовал новую версию документа";
+    return { action: action, target: (kinds[r.getString("kind")] || r.getString("kind")) + " " + r.getString("version"), reason: "" };
   } else if (name === "profile_change_requests" && r.getString("status") !== r.original().getString("status")) {
     action = r.getString("status") === "approved" ? "Одобрил запрос на изменение" : "Отклонил запрос на изменение";
   }

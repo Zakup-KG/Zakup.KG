@@ -213,5 +213,30 @@ const closed = await create("orders", { shop: shop.company.id, supplier: sup.com
 ok(closed.status >= 400, "при выключенном приёме заказов заказ не принимается");
 await update("settings", acceptOrders.id, { enabled: true }, admin);
 
+console.log("Документы");
+async function uploadDoc(fields, file, token) {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+  if (file) fd.append("file", new Blob([file.data], { type: file.type }), file.name);
+  const res = await fetch(URL_ + "/api/collections/legal_documents/records", { method: "POST", headers: token ? { Authorization: token } : {}, body: fd });
+  return { status: res.status, data: await res.json().catch(() => null) };
+}
+const pdf = { name: "offer.pdf", type: "application/pdf", data: "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n" };
+const docFields = { kind: "offer", version: "t" + run, published_at: new Date().toISOString() };
+const noFile = await uploadDoc(docFields, null, admin);
+ok(noFile.status === 400, "версия документа без файла и текста не сохраняется", noFile.data);
+const txt = await uploadDoc(docFields, { name: "a.txt", type: "text/plain", data: "hi" }, admin);
+ok(txt.status === 400, "в документ можно загрузить только PDF или Word");
+const userDoc = await uploadDoc(docFields, pdf, sup.token);
+ok(userDoc.status >= 400, "пользователь не может выложить документ");
+const doc = await uploadDoc(docFields, pdf, admin);
+ok(doc.status === 200 && !!doc.data.file, "админ загрузил файл новой версии документа", doc.data);
+const docFile = await fetch(URL_ + "/api/files/legal_documents/" + doc.data.id + "/" + doc.data.file);
+ok(docFile.status === 200, "файл документа скачивается без входа");
+const docAccept = await create("document_acceptances", { user: sup.user.id, document: doc.data.id }, sup.token);
+ok(docAccept.status === 200, "пользователь принимает новую версию");
+const log3 = await list("audit_log", admin);
+ok(log3.data.items.some((i) => i.action === "Опубликовал новую версию документа" && i.target === "Публичная оферта t" + run), "публикация документа в журнале");
+
 console.log(`\nИтого: ${passed} ok, ${failed} fail`);
 process.exit(failed ? 1 : 0);
