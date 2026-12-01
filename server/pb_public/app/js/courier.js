@@ -1,23 +1,24 @@
 // Доставщик: только назначенные ему заказы и отметка «Доставлен».
 import { pb, S, R, $, esc, fmt, toast, push, nav, renderNav, act, confirmSheet, errText,
   items, orderNo, dm, dmy, hm, dayDiff, dayWord, shopOf, pillOf, ORDER_EXPAND, emptyBox, errorBox, posWord, callBtns } from './core.js';
-import { itemRows, invoiceBlock, prepareInv, payBlock, DEFER_TERMS } from './common.js';
+import { itemRows, invoiceBlock, prepareInv, payBlock, DEFER_TERMS, dueISO, dueText } from './common.js';
 
 let coFilter = 'work', cOrder = null;
-const F = [['work', 'В работе', "status = 'in_work'"], ['done', 'Завершено', "status = 'delivered'"]];
+// Долги — доставленные в отсрочку и ещё не погашенные: доставщик может отметить погашение, когда забирает деньги
+const F = [['work', 'В работе', "status = 'in_work'"], ['debt', 'Долги', "status = 'delivered' && paid = false"], ['done', 'Завершено', "status = 'delivered'"]];
 async function renderCOrders() {
   try {
     const [counts, r] = await Promise.all([
       Promise.all(F.map(f => pb.collection('orders').getList(1, 1, { filter: f[2], fields: 'id' }).then(x => x.totalItems))),
-      pb.collection('orders').getList(1, 100, { filter: F.find(f => f[0] === coFilter)[2], sort: coFilter === 'work' ? 'delivery_date,created' : '-delivered_at', expand: 'shop,order_items_via_order' })
+      pb.collection('orders').getList(1, 100, { filter: F.find(f => f[0] === coFilter)[2], sort: coFilter === 'work' ? 'delivery_date,created' : coFilter === 'debt' ? 'delivered_at' : '-delivered_at', expand: 'shop,order_items_via_order' })
     ]);
     S.badges.work = counts[0]; renderNav();
     $('#co-filter').innerHTML = F.map(([k, t], i) => '<button type="button" class="chip' + (k === coFilter ? ' on' : '') + '" data-cof="' + k + '" role="tab" aria-selected="' + (k === coFilter) + '">' + t + '<span class="cnt">' + counts[i] + '</span></button>').join('');
     $('#co-list').innerHTML = r.items.length ? r.items.map(o => { const sh = shopOf(o);
       return '<button type="button" class="ocard rise" data-cord="' + o.id + '"><span class="between"><span class="o-name">' + esc(sh.name || '') + '</span>' + pillOf(o) + '</span>' +
         '<span class="o-items"><span>' + esc(sh.address || '') + '</span></span>' +
-        '<span class="between o-foot"><span class="xs muted">№ ' + orderNo(o.number) + ', ' + posWord(items(o).length) + '</span><span class="o-sum">' + fmt(o.total) + ' с</span></span></button>'; }).join('')
-      : emptyBox('i-truck', coFilter === 'work' ? 'Нет заказов в работе' : 'Пока нет доставленных заказов');
+        '<span class="between o-foot"><span class="xs muted">№ ' + orderNo(o.number) + ', ' + posWord(items(o).length) + (coFilter === 'debt' && dueISO(o) ? ', срок ' + dueText(o) : '') + '</span><span class="o-sum">' + fmt(o.total) + ' с</span></span></button>'; }).join('')
+      : emptyBox(coFilter === 'debt' ? 'i-wallet' : 'i-truck', coFilter === 'work' ? 'Нет заказов в работе' : coFilter === 'debt' ? 'Долгов нет' : 'Пока нет доставленных заказов');
   } catch (ex) { if (ex.status !== 401) $('#co-list').innerHTML = errorBox(ex); }
 }
 R.tab_corders = renderCOrders;
@@ -46,9 +47,19 @@ function renderCOrder() {
       : '<div class="row" style="gap:8px;width:100%"><button type="button" class="btn lg ghost" style="flex:1" data-done="defer">В отсрочку</button><button type="button" class="btn lg" style="flex:1.4" data-done="paid"><svg class="ic"><use href="#i-check"/></svg>Доставлен, оплачено</button></div>';
     bar.hidden = false;
   }
+  else if (o.status === 'delivered' && !o.paid && o.payment === 'defer') { bar.innerHTML = '<button type="button" class="btn lg" data-debtpaid><svg class="ic"><use href="#i-wallet"/></svg>Долг погашен</button>'; bar.hidden = false; }
   else { bar.hidden = true; bar.innerHTML = ''; }
 }
 $('#cd-bar').addEventListener('click', e => {
+  if (e.target.closest('[data-debtpaid]')) {
+    const o = cOrder;
+    confirmSheet('Долг по заказу № ' + orderNo(o.number) + ' погашен?', esc(shopOf(o).name || '') + ', ' + fmt(o.total) + ' с. Деньги получены от магазина.', 'Да, погашен', '', async () => {
+      const ok = await act(() => pb.collection('orders').update(o.id, { paid: true }), 'Долг по заказу № ' + orderNo(o.number) + ' погашен');
+      if (ok) { openCOrder(o.id, true); renderCOrders(); }
+      return ok;
+    });
+    return;
+  }
   const b = e.target.closest('[data-done]'); if (!b) return;
   const o = cOrder, defer = b.dataset.done === 'defer', ask = defer && o.payment !== 'defer';
   const text = esc(shopOf(o).name || '') + ', ' + fmt(o.total) + ' с. ' + (defer ? (ask ? 'Магазин просит отсрочку. ' : '') + DEFER_TERMS : 'Деньги получены при доставке.');

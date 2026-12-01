@@ -78,11 +78,13 @@ onRecordUpdateRequest((e) => {
   }
   const deferred = payChanged;
   if (isCourier) {
-    if (r.getBool("paid") && r.getString("payment") === "defer") {
+    if (r.getBool("paid") && r.getString("payment") === "defer" && from !== "delivered") {
       throw new BadRequestError("Заказ в отсрочку отмечается как долг, не как оплаченный.");
     }
-    if (r.getBool("paid") !== old.getBool("paid") && !(from === "in_work" && to === "delivered")) {
-      throw new BadRequestError("Доставщик отмечает оплату только при доставке.");
+    // Оплату доставщик отмечает при доставке, а позже — только погашение долга по отсрочке
+    const debtPaid = from === "delivered" && to === "delivered" && oldPay === "defer" && !old.getBool("paid") && r.getBool("paid");
+    if (r.getBool("paid") !== old.getBool("paid") && !(from === "in_work" && to === "delivered") && !debtPaid) {
+      throw new BadRequestError("Доставщик отмечает оплату только при доставке или погашении долга.");
     }
     // Заказ «сразу» без отсрочки при доставке считается оплаченным
     if (from === "in_work" && to === "delivered" && r.getString("payment") !== "defer") r.set("paid", true);
@@ -143,8 +145,9 @@ onRecordUpdateRequest((e) => {
       z.notify(e.app, { company: supplierId, kind: "delivered", text: "Заказ № " + num + " доставлен" + how, from_company: shopId, order: r.id });
     }
   }
-  if (r.getBool("paid") && !old.getBool("paid") && !isCourier) {
-    z.notify(e.app, { company: shopId, kind: "payment", text: "Оплата по заказу № " + num + " отмечена", from_company: supplierId, order: r.id });
+  if (r.getBool("paid") && !old.getBool("paid") && from === "delivered") {
+    z.notify(e.app, { company: shopId, kind: "payment", text: "Долг по заказу № " + num + " погашен", from_company: supplierId, order: r.id });
+    if (isCourier) z.notify(e.app, { company: supplierId, kind: "payment", text: "Доставщик " + e.auth.getString("name") + ": долг по заказу № " + num + " погашен", from_company: shopId, order: r.id });
   }
 }, "orders");
 
