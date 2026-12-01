@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Zakup.KG</title>
+<meta name="theme-color" content="#FFFFFF">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<script>
+  try { var t = localStorage.getItem('zk-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="app in-auth" id="app">
+  <aside class="side-nav" id="side-nav" aria-label="Разделы"><div class="side-brand"><span class="logo-plate" style="width:40px;height:40px;border-radius:12px"><svg><use href="#logo-mark"/></svg></span><span class="brand-name" style="font-size:20px">Zakup<b>.KG</b></span></div><nav class="side-tabs" id="side-tabs"></nav></aside>
+
+  <!-- ===== Заставка ===== -->
+  <div class="boot" id="boot" aria-hidden="true">
+    <div class="boot-stack">
+      <div class="boot-mark" id="boot-mark">
+        <svg viewBox="100 212 824 600">
+          <path class="b-left" fill="currentColor" d="M127.008 239.197H339.349V308.386H198.45V523.861V715.614H339.349V784.803H127.008V239.197Z"/>
+          <path class="b-right" fill="currentColor" d="M896.992 784.803H684.651V715.614H825.55V500.139V308.386H684.651V239.197H896.992V784.803Z"/>
+          <circle class="b-dot" cx="512" cy="513" r="26" fill="#03F48D"/>
+          <rect class="b-glow" x="261.953" y="478.395" width="500.093" height="69.1892" rx="2" fill="#03F48D" filter="url(#mint-glow)"/>
+          <rect class="b-line" x="261.953" y="478.395" width="500.093" height="69.1892" rx="2" fill="#03F48D"/>
+        </svg>
+      </div>
+      <div class="boot-title">Zakup<b>.KG</b></div>
+      <div class="boot-sub">B2B Экосистема Поставок</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"><svg class="ic"><use href="#i-check"/></svg><span id="toast-text">Готово</span></div>
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Фото товара" hidden>
+    <button type="button" class="lb-close" aria-label="Закрыть">×</button>
+    <div class="lb-img" id="lb-img"></div><span class="lb-name" id="lb-name"></span>
+  </div>
+  <div class="sheet-bg" id="sheet" hidden><div class="sheet" id="sheet-in"></div></div>
+
+  <!-- ===================== ВХОД ===================== -->
+  <section class="screen" id="a-login" hidden>
+    <form class="body auth" id="login-form" novalidate style="justify-content:center">
+      <div class="seg lang-sw" id="login-lang" role="radiogroup" aria-label="Язык"><button type="button" class="on" data-l="ru">Рус</button><button type="button" data-l="ky">Кыр</button></div>
+      <div class="auth-logo"><span class="logo-plate" id="login-logo" style="width:92px;height:92px"><svg><use href="#logo-mark"/></svg></span><span class="brand-name">Zakup<b>.KG</b></span></div>
+      <label class="inp"><svg class="ic"><use href="#i-phone"/></svg><span class="cc">+996</span><input type="text" inputmode="numeric" placeholder="Номер телефона" data-phone id="login-phone" autocomplete="tel"></label>
+      <label class="inp"><svg class="ic"><use href="#i-lock"/></svg><input type="password" placeholder="Пароль" data-pw id="login-pw" autocomplete="current-password"><button type="button" class="eye" data-eye aria-label="Показать пароль" aria-pressed="false"><svg class="ic"><use href="#i-eye"/></svg></button></label>
+      <div class="auth-links"><button type="button" class="linkbtn" data-auth="a-forgot">Забыли пароль?</button><span></span></div>
+      <button type="submit" class="btn lg">Войти</button>
+      <p class="auth-switch">Нет аккаунта? <button type="button" class="linkbtn" data-auth="a-register">Зарегистрироваться</button></p>
+    </form>
+  </section>
+
+  <!-- Восстановление пароля: заявка администратору -->
+  <section class="screen" id="a-forgot" hidden>
+    <form class="body auth" id="forgot-form" novalidate>
+      <div class="auth-top"><button type="button" class="icon-btn" data-auth="a-login" aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button><span class="t">Восстановление пароля</span></div>
+      <div class="auth-logo"><span class="logo-plate" style="width:72px;height:72px"><svg><use href="#logo-mark"/></svg></span></div>
+      <p class="auth-p">Новый пароль выдаст администратор Zakup.KG</p>
+      <label class="inp"><svg class="ic"><use href="#i-phone"/></svg><span class="cc">+996</span><input type="text" inputmode="numeric" placeholder="Номер телефона" data-phone id="forgot-phone"></label>
+      <button type="submit" class="btn lg">Отправить заявку</button>
+      <button type="button" class="linkbtn" data-auth="a-login" style="align-self:center">Вернуться ко входу</button>
+    </form>
+  </section>
+
+  <!-- Регистрация -->
+  <section class="screen" id="a-register" hidden>
+    <form class="body auth" id="reg-form" novalidate>
+      <div class="auth-top"><button type="button" class="icon-btn" data-auth="a-login" aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button><span class="t">Регистрация</span></div>
+      <div class="auth-logo"><span class="logo-plate" style="width:64px;height:64px"><svg><use href="#logo-mark"/></svg></span></div>
+      <p class="auth-h" style="margin:0">Добро пожаловать в B2B платформу!</p>
+      <div class="role-sw" id="reg-role" role="radiogroup" aria-label="Роль"><button type="button" class="on" data-r="shop"><svg class="ic"><use href="#i-store"/></svg>Магазин</button><button type="button" data-r="dist"><svg class="ic"><use href="#i-truck"/></svg>Поставщик</button></div>
+      <label class="inp"><svg class="ic"><use href="#i-store"/></svg><input type="text" id="reg-name" placeholder="Название магазина"></label>
+      <label class="inp"><svg class="ic"><use href="#i-doc"/></svg><input type="text" id="reg-inn" inputmode="numeric" placeholder="ИНН / ПИН (14 цифр)"></label>
+      <label class="inp"><svg class="ic"><use href="#i-pin"/></svg><input type="text" id="reg-addr" placeholder="Адрес магазина / доставки"></label>
+      <label class="inp"><svg class="ic"><use href="#i-phone"/></svg><span class="cc">+996</span><input type="text" inputmode="numeric" placeholder="Номер телефона" data-phone id="reg-phone"></label>
+      <label class="inp"><svg class="ic"><use href="#i-lock"/></svg><input type="password" placeholder="Придумайте пароль" data-pw id="reg-pw" autocomplete="new-password"><button type="button" class="eye" data-eye aria-label="Показать пароль" aria-pressed="false"><svg class="ic"><use href="#i-eye"/></svg></button></label>
+      <label class="check"><input type="checkbox" id="reg-agree"><span>Согласен с <button type="button" class="linkbtn" id="agree-open">условиями использования, публичной офертой и политикой конфиденциальности</button></span></label>
+      <span class="err" id="reg-err" hidden style="color:var(--red);font-weight:700;font-size:13px"></span>
+      <button type="submit" class="btn lg">Зарегистрироваться</button>
+      <button type="button" class="linkbtn" data-auth="a-login" style="align-self:center">Вернуться ко входу</button>
+    </form>
+  </section>
+
+  <!-- ===================== ДИСТРИБЬЮТОР ===================== -->
+  <section class="screen" id="s-orders" data-tab="orders" data-role="dist" hidden>
+    <header class="top">
+      <div class="top-row"><span class="h1">Заказы</span>
+        <button type="button" class="icon-btn" data-go="m-notifs" aria-label="Уведомления" style="margin-left:auto"><svg class="ic"><use href="#i-bell"/></svg><span class="dot-n" id="notif-dot-d" data-ndot hidden></span></button>
+        <button type="button" class="icon-btn view-btn" data-view="orders" aria-label="Вид списка"><svg class="ic"><use href="#i-list"/></svg></button>
+      </div>
+      <div class="chips" id="o-filter" role="tablist" aria-label="Статус заказов"></div>
+    </header>
+    <div class="body"><div class="olist" id="o-list"></div></div>
+    <nav class="tabbar" data-nav></nav>
+  </section>
+
+  <section class="screen" id="s-order" hidden>
+    <header class="top"><div class="top-row">
+      <button class="icon-btn" data-back aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button>
+      <span class="h-sub" id="od-title">Заказ</span><span id="od-pill"></span>
+    </div></header>
+    <div class="body" id="od-body"></div>
+    <div class="bottom-bar" id="od-bar" hidden></div>
+  </section>
+
+
+  <section class="screen" id="s-products" data-tab="products" data-role="dist" hidden>
+    <header class="top">
+      <div class="top-row"><span class="h1">Товары</span>
+        <button type="button" class="icon-btn view-btn" data-view="products" style="margin-left:auto" aria-label="Вид списка"><svg class="ic"><use href="#i-list"/></svg></button>
+      </div>
+      <label class="search"><svg class="ic"><use href="#i-search"/></svg><input id="p-search" type="search" placeholder="Поиск товара" aria-label="Поиск товара"></label>
+    </header>
+    <div class="body"><div class="plist" id="p-list"></div></div>
+    <nav class="tabbar" data-nav></nav>
+  </section>
+
+
+  <!-- ===== Поставщик: доставщики ===== -->
+  <section class="screen" id="s-couriers" data-tab="couriers" data-role="dist" hidden>
+    <header class="top">
+      <div class="top-row"><span class="h1">Доставщики</span>
+        <button type="button" class="icon-btn del-btn" id="cr-delmode" aria-label="Удалить доставщиков" title="Удалить"><svg class="ic"><use href="#i-trash"/></svg></button>
+        <button type="button" class="btn sm-add" id="cr-add"><svg class="ic"><use href="#i-add"/></svg>Добавить</button>
+      </div>
+      <label class="search"><svg class="ic"><use href="#i-search"/></svg><input id="cr-search" type="search" placeholder="Поиск по ФИО" aria-label="Поиск по ФИО"></label>
+      <div class="sel-bar" id="cr-selbar" hidden><span class="bold" id="cr-selcount"></span><button type="button" class="linkbtn" id="cr-selcancel">Отмена</button><button type="button" class="btn danger sm-add" id="cr-del"><svg class="ic"><use href="#i-trash"/></svg>Удалить</button></div>
+    </header>
+    <div class="body"><div class="cr-list" id="cr-list"></div></div>
+    <nav class="tabbar" data-nav></nav>
+  </section>
+
+  <section class="screen" id="s-courier" hidden>
+    <header class="top"><div class="top-row">
+      <button class="icon-btn" data-back aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button>
+      <span class="h-sub">Доставщик</span>
+      <button type="button" class="icon-btn" id="cq-edit" aria-label="Редактировать данные" style="margin-left:auto"><svg class="ic"><use href="#i-edit"/></svg></button>
+    </div></header>
+    <div class="body" id="cq-body"></div>
+    <div class="bottom-bar"><button type="button" class="btn lg danger" id="cq-del"><svg class="ic"><use href="#i-trash"/></svg>Удалить сотрудника</button></div>
+  </section>
+
+
+  <!-- ===== Чат с поддержкой (обращения видны в админ-панели) ===== -->
+  <section class="screen" id="s-support" hidden>
+    <header class="top"><div class="top-row">
+      <button class="icon-btn" data-back aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button>
+      <span class="h-sub">Поддержка Zakup.KG</span>
+    </div></header>
+    <div class="body" id="sp-body"></div>
+    <form class="bottom-bar sp-form" id="sp-form"><input id="sp-text" placeholder="Сообщение" autocomplete="off" aria-label="Сообщение"><button type="submit" class="btn" aria-label="Отправить"><svg class="ic"><use href="#i-next"/></svg></button></form>
+  </section>
+
+  <!-- ===== Долги, отчёт, чат по заказу ===== -->
+  <section class="screen" id="s-debts" hidden>
+    <header class="top"><div class="top-row"><button class="icon-btn" data-back aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button><span class="h-sub">Долги</span></div></header>
+    <div class="body" id="db-body"></div>
+  </section>
+  <section class="screen" id="s-report" hidden>
+    <header class="top"><div class="top-row"><button class="icon-btn" data-back aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button><span class="h-sub">Отчёт</span>
+      <button type="button" class="icon-btn" id="rp-xls" aria-label="Скачать Excel" style="margin-left:auto"><svg class="ic"><use href="#i-xls"/></svg></button></div>
+      <div class="chips" id="rp-per" role="tablist" aria-label="Период"></div></header>
+    <div class="body" id="rp-body"></div>
+  </section>
+
+  <!-- ===================== ДОСТАВЩИК ===================== -->
+  <section class="screen" id="c-orders" data-tab="corders" data-role="courier" hidden>
+    <header class="top">
+      <div class="top-row"><span class="h1">Мои заказы</span></div>
+      <div class="chips" id="co-filter" role="tablist" aria-label="Статус заказов"></div>
+    </header>
+    <div class="body"><div class="olist" id="co-list"></div></div>
+    <nav class="tabbar" data-nav></nav>
+  </section>
+
+  <section class="screen" id="c-order" hidden>
+    <header class="top"><div class="top-row">
+      <button class="icon-btn" data-back aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button>
+      <span class="h-sub" id="cd-title">Заказ</span><span id="cd-pill"></span>
+    </div></header>
+    <div class="body" id="cd-body"></div>
+    <div class="bottom-bar" id="cd-bar" hidden></div>
+  </section>
+
+  <!-- ===== Шаблон карточки товара: «+» и редактирование ===== -->
+  <section class="screen" id="s-editor" hidden>
+    <header class="top"><div class="top-row">
+      <button class="icon-btn" data-back aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button>
+      <span class="h-sub" id="ed-title">Новый товар</span>
+    </div></header>
+    <form class="body" id="ed-form" novalidate>
+      <div class="field">
+        <div class="between"><span class="label">Фото товара</span><span class="ph-count" id="ph-count"></span></div>
+        <div class="photos" id="ed-photos"></div>
+        <span class="hint">От 2 до 5 фото</span>
+        <input type="file" accept="image/*" multiple hidden id="ph-input">
+      </div>
+      <div class="field"><label for="ed-name">Наименование товара</label><input id="ed-name" type="text" placeholder="Например: Молоко «Моё» 3,2%"></div>
+      <div class="field"><label for="ed-code">Штрихкод товара</label>
+        <div class="code-row"><input id="ed-code" type="text" inputmode="numeric" placeholder="EAN-13, например 4870001154691"></div>
+        </div>
+      <div class="field"><span class="label">Категория товара</span><input id="ed-cat" type="hidden">
+        <div class="cat-pick" id="ed-cats"></div></div>
+      <details class="desc" id="ed-desc-box"><summary>Описание <svg class="ic"><use href="#i-down"/></svg></summary>
+        <div class="desc-in"><textarea id="ed-desc" placeholder="Состав, срок хранения, условия поставки…"></textarea></div></details>
+      <div class="field"><span class="label">Тип фасовки</span>
+        <div class="types" id="ed-type" role="radiogroup" aria-label="Тип фасовки">
+          <button type="button" data-t="box">Коробка</button><button type="button" data-t="block">Блок</button><button type="button" data-t="kg">Весовой</button><button type="button" data-t="piece">Штучный</button>
+        </div>
+      </div>
+      <div class="field" id="ed-pack-f"><label for="ed-pack" id="ed-pack-l">Кол-во в упаковке, шт</label><input id="ed-pack" type="text" inputmode="numeric" placeholder="12"></div>
+      <div class="field"><label for="ed-vol">Объём / Вес</label>
+        <div class="vol-row"><input id="ed-vol" type="text" inputmode="decimal" placeholder="1"><div class="seg units" id="ed-unit" role="radiogroup" aria-label="Единица"><button type="button" data-u="g">г</button><button type="button" data-u="kg">кг</button><button type="button" data-u="ml">мл</button><button type="button" data-u="l">л</button><button type="button" data-u="pcs">шт</button></div></div></div>
+      <div class="field"><label for="ed-price">Цена, с</label><div class="suffix"><input id="ed-price" type="text" inputmode="numeric" placeholder="0"><span id="ed-price-s">за коробку</span></div></div>
+      <div class="field"><label for="ed-old">Старая цена, с</label><input id="ed-old" type="text" inputmode="numeric" placeholder="Не обязательно"><span class="hint">Заполните, если товар со скидкой: магазин увидит старую цену зачёркнутой</span></div>
+      <div class="opt"><span class="grow"><span class="bold">Обмен и возврат</span></span><button type="button" class="switch" id="ed-ret" role="switch" aria-checked="true" aria-label="Обмен и возврат"></button></div>
+      <div class="opt"><span class="grow"><span class="bold">В наличии</span><span id="ed-avail-h" hidden></span></span><button type="button" class="switch" id="ed-avail" role="switch" aria-checked="true" aria-label="В наличии"></button></div>
+      <div class="banner-off" id="ed-hidden" hidden></div>
+      <span class="err" id="ed-err" style="font-size:13px;color:var(--red);font-weight:700" hidden></span>
+      <button type="submit" class="btn lg" id="ed-save">Сохранить товар</button>
+      <button type="button" class="btn lg ghost" id="ed-del" style="color:var(--red)" hidden><svg class="ic"><use href="#i-trash"/></svg>Удалить товар</button>
+    </form>
+  </section>
+
+  <!-- ===================== МАГАЗИН ===================== -->
+  <section class="screen" id="m-feed" data-tab="feed" data-role="shop" hidden>
+    <header class="top">
+      <div class="feed-top">
+        <button type="button" class="mini-av" data-tabgo="profile" aria-label="Профиль" id="feed-av">А</button>
+        <span class="feed-name"><b id="feed-name"></b></span>
+        <button type="button" class="icon-btn" data-go="m-notifs" aria-label="Уведомления"><svg class="ic"><use href="#i-bell"/></svg><span class="dot-n" id="notif-dot" data-ndot hidden></span></button>
+        <button type="button" class="icon-btn view-btn" id="feed-view" data-view="feed" aria-label="Вид списка"><svg class="ic"><use href="#i-list"/></svg></button>
+      </div>
+      <div class="row" style="gap:10px">
+        <label class="search" style="flex:1"><svg class="ic"><use href="#i-search"/></svg><input id="f-search" type="search" placeholder="Название или штрихкод" aria-label="Поиск товара"></label>
+      </div>
+    </header>
+    <div class="body">
+      <div class="chips" id="f-filter" role="tablist" aria-label="Фильтр"></div>
+      <span class="section-h" id="f-title">Популярные товары</span>
+      <div class="plist" id="f-list"></div>
+    </div>
+    <nav class="tabbar five" data-nav></nav>
+  </section>
+
+  <section class="screen" id="m-catalog" data-tab="catalog" data-role="shop" hidden>
+    <header class="top">
+      <div class="top-row"><span class="h1">Каталог</span>
+        <button type="button" class="icon-btn view-btn" data-view="catalog" aria-label="Вид списка"><svg class="ic"><use href="#i-list"/></svg></button>
+      </div>
+      <label class="search"><svg class="ic"><use href="#i-search"/></svg><input id="c-search" type="search" placeholder="Название или штрихкод" aria-label="Поиск в каталоге"></label>
+      <div class="chips" id="c-cats" role="tablist" aria-label="Категории"></div>
+    </header>
+    <div class="body"><div class="plist" id="c-list"></div></div>
+    <nav class="tabbar five" data-nav></nav>
+  </section>
+
+  <!-- Подробнее о товаре (магазин): товар конкретного поставщика -->
+  <section class="screen" id="m-item" hidden>
+    <div class="body" style="padding:0 0 20px;gap:12px">
+      <div class="hero-img" id="it-hero"><button class="icon-btn hero-back" data-back aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button><img alt="" id="it-img"></div>
+      <div style="padding:0 16px;display:flex;flex-direction:column;gap:12px">
+        <div class="grow" style="gap:4px"><span style="font-size:21px;font-weight:800;line-height:1.25" id="it-name"></span>
+          <span class="row" style="gap:6px"><svg class="ic" style="width:16px;height:16px;color:var(--muted)"><use href="#i-truck"/></svg><span class="small bold muted" id="it-sup"></span></span></div>
+        <div class="between"><span class="it-price" id="it-price"></span><span id="it-avail"></span></div>
+        <details class="desc" id="it-desc-box"><summary>Описание <svg class="ic"><use href="#i-down"/></svg></summary><div class="desc-in small" id="it-desc" style="line-height:1.5;color:var(--muted)"></div></details>
+        <div class="card" style="gap:10px" id="it-props"></div>
+        <div class="card" style="flex-direction:row;align-items:center;justify-content:space-between;padding:12px 14px">
+          <span class="grow"><span class="bold">Количество</span><span class="xs muted" id="it-unit"></span></span>
+          <div class="stepper"><button type="button" id="it-minus" aria-label="Меньше">−</button><input class="qin" id="it-q" type="number" inputmode="numeric" min="1" value="1" aria-label="Количество"><button type="button" id="it-plus" aria-label="Больше">+</button></div>
+        </div>
+        <label class="card urg-check" id="it-urgent-box"><svg class="ic"><use href="#i-fire"/></svg><b>СРОЧНО</b><input type="checkbox" id="it-urgent" aria-label="Срочно"></label>
+      </div>
+    </div>
+    <div class="bottom-bar"><div class="sum-bar"><span class="s"><span class="xs muted bold">Итого</span><b id="it-total">0 с</b></span><button type="button" class="btn lg" id="it-add">В корзину</button></div></div>
+  </section>
+
+  <section class="screen" id="m-cart" data-tab="cart" data-role="shop" hidden>
+    <header class="top"><div class="top-row"><span class="h1">Корзина</span><button type="button" class="linkbtn" id="cart-clear" style="color:var(--red)">Очистить</button></div></header>
+    <div class="body" id="cart-body"></div>
+    <div class="bottom-bar" id="cart-bar" hidden>
+      <div class="sum-bar"><span class="s"><span class="xs muted bold">Итого</span><b id="cart-total">0 с</b></span><button type="button" class="btn lg" id="cart-send">Оформить заказ</button></div>
+    </div>
+    <nav class="tabbar five" data-nav></nav>
+  </section>
+
+  <section class="screen" id="m-orders" data-tab="sorders" data-role="shop" hidden>
+    <header class="top"><span class="h1">Заказы</span><div class="chips" id="so-filter" role="tablist" aria-label="Статус заказов"></div></header>
+    <div class="body"><div class="olist" id="so-list"></div></div>
+    <nav class="tabbar five" data-nav></nav>
+  </section>
+  <section class="screen" id="m-order" hidden>
+    <header class="top"><div class="top-row"><button class="icon-btn" data-back aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button><span class="h-sub" id="mo-title">Заказ</span></div></header>
+    <div class="body" id="mo-body"></div>
+  </section>
+
+  <section class="screen" id="m-notifs" hidden>
+    <header class="top"><div class="top-row"><button class="icon-btn" data-back aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button><span class="h-sub">Уведомления</span>
+      <button type="button" class="read-all" id="read-all"><svg class="ic"><use href="#i-check"/></svg>Прочитать все</button></div></header>
+    <div class="body" id="notif-list" style="gap:10px"></div>
+  </section>
+
+  <!-- ===================== ОБЩЕЕ: профиль, накладные, настройки ===================== -->
+  <section class="screen" id="s-profile" data-tab="profile" hidden>
+    <header class="top"><div class="row" style="padding-top:4px">
+      <div class="avatar-wrap">
+        <div class="avatar" id="avatar">Д</div>
+        <label class="avatar-edit" aria-label="Изменить аватар"><svg class="ic"><use href="#i-camera"/></svg><input type="file" accept="image/*" hidden id="avatar-input"></label>
+      </div>
+      <div class="grow" style="gap:4px"><span style="font-size:20px;font-weight:800" id="pr-name"></span><span class="small muted" id="pr-sub"></span></div>
+    </div></header>
+    <div class="body">
+      <div class="card rise" style="gap:10px">
+        <div class="between"><span class="bold" style="font-size:16px" id="pr-req-h">Реквизиты</span><span id="pr-edit-st"></span><button type="button" class="icon-btn sm-ic" id="pr-edit" aria-label="Редактировать данные"><svg class="ic"><use href="#i-edit"/></svg></button></div>
+        <div class="kv"><span>ИНН</span><span id="pr-inn"></span></div>
+        <div class="kv"><span id="pr-addr-l">Адрес склада</span><span id="pr-addr"></span></div>
+        <div class="kv" id="pr-phone-row"><span>Телефон</span><span id="pr-phone"></span></div>
+      </div>
+      <div class="list rise">
+        <button class="li" data-support><svg class="ic"><use href="#i-help"/></svg><span class="grow">Служба поддержки</span><svg class="ic chev"><use href="#i-next"/></svg></button>
+        <button class="li" data-go="s-debts" id="pr-debts"><svg class="ic"><use href="#i-wallet"/></svg><span class="grow">Долги</span><span class="small muted" id="debt-sum"></span><svg class="ic chev"><use href="#i-next"/></svg></button>
+        <button class="li" data-go="s-report" id="pr-report"><svg class="ic"><use href="#i-chart"/></svg><span class="grow">Отчёт</span><svg class="ic chev"><use href="#i-next"/></svg></button>
+        <button class="li" data-go="s-invoices"><svg class="ic"><use href="#i-pdf"/></svg><span class="grow">Накладные</span><span class="small muted" id="inv-count"></span><svg class="ic chev"><use href="#i-next"/></svg></button>
+        <button class="li" data-go="s-settings"><svg class="ic"><use href="#i-gear"/></svg><span class="grow">Настройки</span><svg class="ic chev"><use href="#i-next"/></svg></button>
+        <button class="li" data-go="s-docs"><svg class="ic"><use href="#i-doc"/></svg><span class="grow">Договоры и правила</span><svg class="ic chev"><use href="#i-next"/></svg></button>
+      </div>
+      <div class="list rise"><button class="li red" data-logout><svg class="ic" style="color:var(--red)"><use href="#i-logout"/></svg><span class="grow">Выйти</span></button></div>
+    </div>
+    <nav class="tabbar" data-nav></nav>
+  </section>
+
+  <section class="screen" id="s-invoices" hidden>
+    <header class="top"><div class="top-row"><button class="icon-btn" data-back aria-label="Назад" id="inv-back"><svg class="ic"><use href="#i-back"/></svg></button><span class="h-sub" id="inv-h">Накладные</span></div></header>
+    <div class="body" id="inv-list"></div>
+    <nav class="tabbar" data-nav id="inv-nav" hidden></nav>
+  </section>
+  <section class="screen inv-screen" id="s-invoice" hidden>
+    <header class="inv-head"><button class="inv-back" data-back aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button><span class="inv-head-t" id="iv-title">Накладная</span><span></span></header>
+    <div class="inv-stage" id="iv-stage"></div>
+    <div class="inv-foot"><button type="button" class="inv-send" data-inv="save">Скачать фото</button><button type="button" class="btn lg" data-inv="send">Скачать PDF</button></div>
+  </section>
+  <section class="screen" id="s-settings" hidden>
+    <header class="top"><div class="top-row"><button class="icon-btn" data-back aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button><span class="h-sub">Настройки</span></div></header>
+    <div class="body">
+      <div class="list"><button class="li" data-go="s-password"><svg class="ic"><use href="#i-lock"/></svg><span class="grow">Сменить пароль</span><svg class="ic chev"><use href="#i-next"/></svg></button></div>
+      <div class="field"><span class="label">Язык</span><div class="seg" id="set-lang" role="radiogroup" aria-label="Язык"><button type="button" class="on" data-l="ru">Русский</button><button type="button" data-l="ky">Кыргызча</button></div></div>
+      <div class="field"><span class="label">Тема оформления</span><div class="seg" id="set-theme" role="radiogroup" aria-label="Тема"><button type="button" data-t="light">Светлая</button><button type="button" data-t="dark">Тёмная</button><button type="button" data-t="auto">Как в системе</button></div></div>
+    </div>
+  </section>
+  <section class="screen" id="s-password" hidden>
+    <header class="top"><div class="top-row"><button class="icon-btn" data-back aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button><span class="h-sub">Сменить пароль</span></div></header>
+    <form class="body" id="pw-form" novalidate>
+      <div class="field"><label for="pw-old">Текущий пароль</label><input id="pw-old" type="password" autocomplete="current-password"></div>
+      <div class="field"><label for="pw-new">Новый пароль</label><input id="pw-new" type="password" autocomplete="new-password"><span class="hint">Не меньше 8 символов</span></div>
+      <div class="field"><label for="pw-new2">Повторите новый пароль</label><input id="pw-new2" type="password" autocomplete="new-password"></div>
+      <span class="err" id="pw-err" style="color:var(--red);font-weight:700;font-size:13px" hidden></span>
+      <button type="submit" class="btn lg">Сохранить пароль</button>
+    </form>
+  </section>
+  <section class="screen" id="s-docs" hidden>
+    <header class="top"><div class="top-row"><button class="icon-btn" data-back aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button><span class="h-sub">Договоры и правила</span></div></header>
+    <div class="body"><div class="list">
+      <button class="li" data-doc="agreement"><svg class="ic"><use href="#i-doc"/></svg><span class="grow">Пользовательское соглашение</span><svg class="ic chev"><use href="#i-next"/></svg></button>
+      <button class="li" data-doc="offer"><svg class="ic"><use href="#i-doc"/></svg><span class="grow">Публичная оферта</span><svg class="ic chev"><use href="#i-next"/></svg></button>
+      <button class="li" data-doc="privacy"><svg class="ic"><use href="#i-doc"/></svg><span class="grow">Политика конфиденциальности</span><svg class="ic chev"><use href="#i-next"/></svg></button>
+    </div></div>
+  </section>
+  <section class="screen" id="s-doc" hidden>
+    <header class="top"><div class="top-row"><button class="icon-btn" data-back aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg></button><span class="h-sub" id="doc-title"></span></div></header>
+    <div class="body"><div class="card doc" id="doc-body"></div></div>
+  </section>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-bottle" viewBox="0 0 24 24"><path d="M9 2h6v3l2 3v13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8l2-3z"/><path d="M7 12h10"/></symbol>
+  <symbol id="i-bread" viewBox="0 0 24 24"><path d="M5 11a7 4 0 0 1 14 0v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M9 9v3M12 8v3M15 9v3"/></symbol>
+  <symbol id="i-butter" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="10" rx="2"/><path d="M7 8V6h10v2"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24"><path d="M3 6h11v10H3z"/><path d="M14 9h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+  <symbol id="i-store" viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"/></symbol>
+  <symbol id="i-xls" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12l5 6M14 12l-5 6"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M3 7h16v13H3zM3 7l12-4v4M15 13h4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="i-call" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2z"/></symbol>
+  <symbol id="i-wa" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6-7-11.5a7 7 0 0 1 14 0C19 15 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></symbol>
+  <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4.5M12 17.5v.01"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="i-fire" viewBox="0 0 24 24"><path d="M12 22c4 0 7-2.7 7-6.8 0-3.6-2.4-6-4.2-8.2-.4 2-1.4 3.3-2.8 3.8.3-3-1-6.1-3.6-7.8.2 3.3-1.6 5-3 6.8C4.3 11.3 5 13 5 15.2 5 19.3 8 22 12 22z"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M16 2.5v4M8 2.5v4M3 10h18"/></symbol>
+</svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="mint-glow" x="-30%" y="-200%" width="160%" height="500%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="22"/></filter>
+  </defs>
+  <!-- Знак логотипа из v1.svg / v1.1.svg: скобы цвета темы + мятная линия со свечением -->
+  <symbol id="logo-mark" viewBox="100 212 824 600">
+    <path fill="currentColor" d="M127.008 239.197H339.349V308.386H198.45V523.861V715.614H339.349V784.803H127.008V239.197Z"/>
+    <path fill="currentColor" d="M896.992 784.803H684.651V715.614H825.55V500.139V308.386H684.651V239.197H896.992V784.803Z"/>
+    <rect x="261.953" y="478.395" width="500.093" height="69.1892" rx="2" fill="#03F48D" filter="url(#mint-glow)" opacity=".8"/>
+    <rect x="261.953" y="478.395" width="500.093" height="69.1892" rx="2" fill="#03F48D"/>
+  </symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2.5 3h2.6l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.8a1.5 1.5 0 0 0 1.5-1.2L21 7H6"/></symbol>
+  <symbol id="i-barcode" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M16.5 8v8"/></symbol>
+  <symbol id="i-feed" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+</svg>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
