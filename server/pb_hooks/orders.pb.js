@@ -29,6 +29,7 @@ onRecordCreateRequest((e) => {
   r.set("number", z.nextOrderNumber(e.app));
   r.set("status", "new");
   r.set("total", 0);
+  if (r.getString("payment") !== "defer") r.set("payment", "now");
   r.set("paid", false);
   r.set("paid_at", "");
   r.set("accepted_at", "");
@@ -45,7 +46,8 @@ onRecordCreateRequest((e) => {
     company: r.getString("supplier"),
     kind: "new_order",
     text: (r.getBool("urgent") ? "Новый срочный заказ № " : "Новый заказ № ") +
-      z.orderNumberText(r.getInt("number")) + " от " + shop.getString("name"),
+      z.orderNumberText(r.getInt("number")) + " от " + shop.getString("name") +
+      (r.getString("payment") === "defer" ? ", в отсрочку" : ""),
     from_company: r.getString("shop"),
     order: r.id,
   });
@@ -65,6 +67,28 @@ onRecordUpdateRequest((e) => {
 
   const from = old.getString("status");
   const to = r.getString("status");
+
+  // Оплата при доставке отмечает доставщик: заказ «сразу» — оплачен, либо по просьбе магазина — в отсрочку.
+  // Заказ в отсрочку после доставки — долг; погашение отмечает поставщик.
+  const isCourier = e.auth && e.auth.collection().name === "users" && e.auth.getString("role") === "courier";
+  const oldPay = old.getString("payment") || "now";
+  const payChanged = r.getString("payment") !== old.getString("payment");
+  if (payChanged && !(isCourier && from === "in_work" && to === "delivered" && oldPay === "now" && r.getString("payment") === "defer")) {
+    throw new BadRequestError("Отсрочку при доставке может отметить только доставщик.");
+  }
+  const deferred = payChanged;
+  if (isCourier) {
+    if (r.getBool("paid") && r.getString("payment") === "defer" && from !== "delivered") {
+      throw new BadRequestError("Заказ в отсрочку отмечается как долг, не как оплаченный.");
+    }
+    // Оплату доставщик отмечает при доставке, а позже — только погашение долга по отсрочке
+    const debtPaid = from === "delivered" && to === "delivered" && oldPay === "defer" && !old.getBool("paid") && r.getBool("paid");
+    if (r.getBool("paid") !== old.getBool("paid") && !(from === "in_work" && to === "delivered") && !debtPaid) {
+      throw new BadRequestError("Доставщик отмечает оплату только при доставке или погашении долга.");
+    }
+    // Заказ «сразу» без отсрочки при доставке считается оплаченным
+    if (from === "in_work" && to === "delivered" && r.getString("payment") !== "defer") r.set("paid", true);
+  }
   // Админ Zakup.KG может отменить заказ и в работе; причину пишет текстом.
   const adminCancel = z.isAdmin(e) && to === "rejected" && from !== to;
   if (from !== to) {
@@ -116,12 +140,14 @@ onRecordUpdateRequest((e) => {
       z.notify(e.app, { company: shopId, kind: "rejected", text: "Заказ № " + num + " отклонён", from_company: supplierId, order: r.id });
     }
     if (to === "delivered") {
-      z.notify(e.app, { company: shopId, kind: "delivered", text: "Заказ № " + num + " доставлен", from_company: supplierId, order: r.id });
-      z.notify(e.app, { company: supplierId, kind: "delivered", text: "Заказ № " + num + " доставлен", from_company: shopId, order: r.id });
+      const how = r.getString("payment") === "defer" ? (deferred ? ", магазин попросил отсрочку" : ", в отсрочку") : (r.getBool("paid") ? ", оплачен" : "");
+      z.notify(e.app, { company: shopId, kind: "delivered", text: "Заказ № " + num + " доставлен" + how, from_company: supplierId, order: r.id });
+      z.notify(e.app, { company: supplierId, kind: "delivered", text: "Заказ № " + num + " доставлен" + how, from_company: shopId, order: r.id });
     }
   }
-  if (r.getBool("paid") && !old.getBool("paid")) {
-    z.notify(e.app, { company: shopId, kind: "payment", text: "Оплата по заказу № " + num + " отмечена", from_company: supplierId, order: r.id });
+  if (r.getBool("paid") && !old.getBool("paid") && from === "delivered") {
+    z.notify(e.app, { company: shopId, kind: "payment", text: "Долг по заказу № " + num + " погашен", from_company: supplierId, order: r.id });
+    if (isCourier) z.notify(e.app, { company: supplierId, kind: "payment", text: "Доставщик " + e.auth.getString("name") + ": долг по заказу № " + num + " погашен", from_company: shopId, order: r.id });
   }
 }, "orders");
 

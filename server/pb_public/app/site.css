@@ -1,0 +1,10 @@
+/* Дополнения сайта к стилям макета (mvp.html) */
+.pend-banner{margin-bottom:2px}
+.more-btn{grid-column:1/-1;align-self:center;justify-self:center;margin:6px auto 0}
+.cart-row.off .cart-open{opacity:.6}
+.inv-actions .btn{width:100%}
+.ph-add{cursor:pointer}
+.app.in-auth .screen{left:0!important;right:0!important}
+
+/* Накладные, Долги и Отчёт из левого меню (в профиле поставщика на компьютере их нет) поставщика: открыты как раздел, кнопка «Назад» не нужна */
+@media (min-width:1024px){ .screen.as-tab .top [data-back]{display:none} .li.side-dup{display:none} }
