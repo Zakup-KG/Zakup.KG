@@ -129,7 +129,9 @@ export function errText(err) {
   }
   const m = (err.response && err.response.message) || err.message || '';
   // Общие ответы сервера без подробностей — понятным текстом
-  if (/^Failed to (create|update) record/.test(m)) return 'Не удалось сохранить: нет прав или данные не подходят';
+  if (/^Failed to (create|update|delete) record/.test(m)) return 'Нет прав на это действие. Обновите страницу: возможно, в другой вкладке вошли другим аккаунтом';
+  if (/^The requested resource wasn't found/.test(m)) return 'Запись не найдена';
+  if (/^Something went wrong/.test(m)) return 'Ошибка на сервере, попробуйте ещё раз';
   if (/^Failed to authenticate/.test(m)) return 'Неверный номер или пароль';
   return m || 'Ошибка';
 }

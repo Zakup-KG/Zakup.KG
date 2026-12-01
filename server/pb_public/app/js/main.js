@@ -66,6 +66,21 @@ R.startLive = async () => {
 };
 R.stopLive = () => { live.forEach(u => { try { u(); } catch (_) {} }); live = []; };
 
+// Вход общий для всех вкладок этого браузера. Если в другой вкладке вошли другим аккаунтом или вышли,
+// эта вкладка перезагружается под тем, кто вошёл: иначе она показывала бы один кабинет, а действовала от другого.
+window.addEventListener('storage', e => {
+  if (e.key !== 'zk_app_auth' && e.key !== null) return;
+  let id = '';
+  try { const v = JSON.parse(e.newValue || 'null'); id = v && v.record ? v.record.id : ''; } catch (_) {}
+  if (id !== (S.me ? S.me.id : '')) location.reload();
+});
+// То же при возврате на вкладку: событие могло прийти, пока страница ещё загружалась.
+const sameUser = () => { const r = pb.authStore.isValid ? pb.authStore.record : null; return (r ? r.id : '') === (S.me ? S.me.id : ''); };
+const checkUser = () => { if (booted && !sameUser() && !document.querySelector('#a-register:not([hidden])')) location.reload(); };
+let booted = false;
+window.addEventListener('focus', checkUser);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUser(); });
+
 // Вернулись на вкладку после перерыва — освежить счётчики
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.me) R.refreshBadges(); });
 
@@ -81,4 +96,5 @@ runBoot(async quiet => {
   }
   showLogin(quiet);
 });
+setTimeout(() => { booted = true; }, 4000);
 export { logout };
