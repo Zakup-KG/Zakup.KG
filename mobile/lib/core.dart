@@ -1,0 +1,262 @@
+// Общее для приложения Zakup.KG: связь с PocketBase, состояние, форматы дат, цен и телефонов.
+// Логика повторяет сайт (server/pb_public/app/js/core.js), чтобы приложение и сайт вели себя одинаково.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:pocketbase/pocketbase.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'i18n.dart';
+
+typedef J = Map<String, dynamic>;
+
+late SharedPreferences prefs;
+late PocketBase pb;
+
+// ---------- Адрес сервера ----------
+// Веб-версия лежит на том же сервере, что и PocketBase (pb_public/mobile), поэтому адрес берётся из страницы.
+// В приложении на телефоне адрес вводится один раз на экране входа, например http://192.168.1.10:8090.
+String serverURL() {
+  final saved = prefs.getString('zk-server') ?? '';
+  if (saved.isNotEmpty) return saved;
+  if (kIsWeb) return Uri.base.origin;
+  return '';
+}
+
+String normServer(String s) {
+  var v = s.trim();
+  if (v.isEmpty) return '';
+  if (!v.startsWith('http://') && !v.startsWith('https://')) v = 'http://$v';
+  final u = Uri.tryParse(v);
+  if (u == null || u.host.isEmpty) return '';
+  // Порт PocketBase по умолчанию, если не указан
+  final port = u.hasPort ? u.port : (u.scheme == 'http' ? 8090 : 443);
+  return Uri(scheme: u.scheme, host: u.host, port: port).toString();
+}
+
+// Сервер ответил 401: сеанс закончился или аккаунт заблокирован — показать вход.
+void Function()? onUnauthorized;
+
+class _Watch extends http.BaseClient {
+  final http.Client inner = http.Client();
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final r = await inner.send(request);
+    if (r.statusCode == 401 && request.headers['Authorization']?.isNotEmpty == true && !request.url.path.endsWith('auth-with-password')) {
+      scheduleMicrotask(() => onUnauthorized?.call());
+    }
+    return r;
+  }
+}
+
+void initClient() {
+  final store = AsyncAuthStore(
+    save: (String data) async => prefs.setString('zk_app_auth', data),
+    initial: prefs.getString('zk_app_auth'),
+    clear: () async => prefs.remove('zk_app_auth'),
+  );
+  pb = PocketBase(serverURL(), authStore: store, httpClientFactory: _Watch.new);
+}
+
+String pf(String expr, Map<String, dynamic> params) => pb.filter(expr, params);
+
+// ---------- Ошибки ----------
+const _notUnique = {'inn': 'Такой ИНН уже зарегистрирован', 'phone': 'Этот номер уже зарегистрирован', 'barcode': 'Такой штрихкод уже есть'};
+const _field = {'phone': 'Телефон', 'inn': 'ИНН', 'name': 'Название', 'password': 'Пароль', 'address': 'Адрес', 'photos': 'Фото', 'price': 'Цена', 'barcode': 'Штрихкод'};
+
+String errText(Object? err) {
+  if (err == null) return tr('Ошибка');
+  if (err is ClientException) {
+    if (err.statusCode == 0) return tr('Нет связи с сервером');
+    if (err.statusCode == 401) return tr('Сеанс закончился, войдите снова');
+    if (err.statusCode == 403) return tr('Нет доступа');
+    if (err.statusCode == 404) return tr('Запись не найдена');
+    final data = err.response['data'];
+    if (data is Map) {
+      for (final e in data.entries) {
+        final v = e.value, k = e.key.toString();
+        if (v is Map) {
+          if (v['code'] == 'validation_not_unique') return tr(_notUnique[k] ?? '${_field[k] ?? k}: уже занято');
+          if (k == 'inn' && '${v['code']}'.startsWith('validation_')) return tr('ИНН: нужно 14 цифр');
+          if (v['code'] == 'validation_required') return '${tr(_field[k] ?? k)}: ${tr('заполните поле')}';
+          if (v['message'] != null) return '${_field[k] != null ? '${tr(_field[k]!)}: ' : ''}${v['message']}';
+        }
+      }
+    }
+    final m = '${err.response['message'] ?? ''}';
+    if (m.startsWith('Failed to create record') || m.startsWith('Failed to update record') || m.startsWith('Failed to delete record')) return tr('Нет прав на это действие');
+    if (m.startsWith("The requested resource wasn't found")) return tr('Запись не найдена');
+    if (m.startsWith('Something went wrong')) return tr('Ошибка на сервере, попробуйте ещё раз');
+    if (m.startsWith('Failed to authenticate')) return tr('Неверный номер или пароль');
+    return m.isEmpty ? tr('Ошибка') : m;
+  }
+  final s = err.toString();
+  return s.startsWith('Exception: ') ? s.substring(11) : s;
+}
+
+int errStatus(Object? e) => e is ClientException ? e.statusCode : -1;
+
+// ---------- Числа ----------
+String fmt(num? n) {
+  final v = (n ?? 0).round();
+  final s = v.abs().toString();
+  final b = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) b.write(' ');
+    b.write(s[i]);
+  }
+  return (v < 0 ? '-' : '') + b.toString();
+}
+
+num numOf(dynamic v) => v is num ? v : num.tryParse('$v') ?? 0;
+
+String plural(int n, String a, String b, String c) =>
+    n % 10 == 1 && n % 100 != 11 ? a : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? b : c;
+String posWord(int n) => '$n ${plural(n, 'позиция', 'позиции', 'позиций')}';
+
+// ---------- Даты (время Бишкека, UTC+6 без перехода на летнее время) ----------
+DateTime? toDate(dynamic s) {
+  final t = '${s ?? ''}';
+  if (t.isEmpty) return null;
+  return DateTime.tryParse(t.replaceFirst(' ', 'T'));
+}
+
+DateTime _bk(DateTime d) => d.toUtc().add(const Duration(hours: 6));
+String _p2(int n) => n.toString().padLeft(2, '0');
+String dayISO(DateTime d) { final b = _bk(d); return '${b.year}-${_p2(b.month)}-${_p2(b.day)}'; }
+String todayISO() => dayISO(DateTime.now());
+String addDays(String iso, int n) {
+  final d = DateTime.parse('${iso}T06:00:00Z').add(Duration(days: n));
+  return '${d.year}-${_p2(d.month)}-${_p2(d.day)}';
+}
+// Дата без времени хранится как полдень по Бишкеку, чтобы день не съезжал.
+String dateValue(String iso) => '$iso 06:00:00.000Z';
+String isoOf(dynamic s) { final d = toDate(s); return d == null ? '' : dayISO(d); }
+String dm(dynamic s) { final i = s is String && RegExp(r'^\d{4}-\d\d-\d\d$').hasMatch(s) ? s : isoOf(s); return i.isEmpty ? '' : '${i.substring(8, 10)}.${i.substring(5, 7)}'; }
+String dmy(dynamic s) { final i = isoOf(s); return i.isEmpty ? '' : '${i.substring(8, 10)}.${i.substring(5, 7)}.${i.substring(0, 4)}'; }
+String hm(dynamic s) { final d = toDate(s); if (d == null) return ''; final b = _bk(d); return '${_p2(b.hour)}:${_p2(b.minute)}'; }
+const _mon = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+String dLong(String iso) => '${int.parse(iso.substring(8, 10))} ${_mon[int.parse(iso.substring(5, 7)) - 1]}';
+int? dayDiff(dynamic s) {
+  final i = s is String && RegExp(r'^\d{4}-\d\d-\d\d$').hasMatch(s) ? s : isoOf(s);
+  if (i.isEmpty) return null;
+  return DateTime.parse('${i}T06:00:00Z').difference(DateTime.parse('${todayISO()}T06:00:00Z')).inHours ~/ 24;
+}
+String dayWord(int? k) => k == 0 ? 'сегодня' : k == 1 ? 'завтра' : k == 2 ? 'послезавтра' : '';
+String ago(dynamic s) {
+  final d = toDate(s);
+  if (d == null) return '';
+  final min = DateTime.now().difference(d).inMinutes;
+  if (min < 1) return 'только что';
+  if (min < 60) return '$min мин назад';
+  if (min < 60 * 6) return '${min ~/ 60} ч назад';
+  final k = dayDiff(s);
+  if (k == 0) return 'сегодня, ${hm(s)}';
+  if (k == -1) return 'вчера, ${hm(s)}';
+  return dmy(s);
+}
+
+// ---------- Телефоны ----------
+String ph9(dynamic p) {
+  var d = '${p ?? ''}'.replaceAll(RegExp(r'\D'), '');
+  if (d.length == 12 && d.startsWith('996')) d = d.substring(3);
+  return d.length > 9 ? d.substring(d.length - 9) : d;
+}
+String fullPhone(String d9) => '+996$d9';
+String fmtPhone(dynamic p) {
+  final d = ph9(p);
+  return d.length == 9 ? '+996 ${d.substring(0, 3)} ${d.substring(3, 5)} ${d.substring(5, 7)} ${d.substring(7)}' : '${p ?? ''}';
+}
+String initials(dynamic n) {
+  final w = '${n ?? '?'}'.trim().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
+  return w.take(2).map((x) => x[0]).join().toUpperCase();
+}
+String shortName(dynamic n) {
+  final p = '${n ?? ''}'.split(' ');
+  return p.length > 1 && p[1].isNotEmpty ? '${p[0]} ${p[1][0]}.' : p[0];
+}
+
+// ---------- Товары ----------
+class PackType {
+  final String name, unit, per, inU;
+  final String? packL;
+  const PackType(this.name, this.unit, this.per, this.packL, this.inU);
+}
+const TYPE = {
+  'box': PackType('Коробка', 'кор', 'за коробку', 'Кол-во в коробке, шт', 'коробках'),
+  'block': PackType('Блок', 'бл', 'за блок', 'Кол-во в блоке, шт', 'блоках'),
+  'kg': PackType('Весовой', 'кг', 'за кг', null, 'килограммах'),
+  'piece': PackType('Штучный', 'шт', 'за шт', null, 'штуках'),
+};
+PackType typeOf(J p) => TYPE[p['pack_type']] ?? TYPE['piece']!;
+const VOL_U = {'ml': 'мл', 'l': 'л', 'g': 'г', 'kg': 'кг', 'pcs': 'шт'};
+String volText(J? p) {
+  if (p == null || p['volume'] == null || numOf(p['volume']) == 0) return '';
+  final v = numOf(p['volume']);
+  final s = v == v.roundToDouble() ? v.round().toString() : v.toString().replaceAll('.', ',');
+  return '$s ${VOL_U[p['volume_unit']] ?? ''}'.trim();
+}
+String nameVol(J p) => '${p['name'] ?? ''}${volText(p).isNotEmpty ? ', ${volText(p)}' : ''}';
+
+String fileURL(J? rec, String? file, {String? thumb}) {
+  if (rec == null || file == null || file.isEmpty) return '';
+  final col = '${rec['collectionId'] ?? rec['collectionName'] ?? ''}';
+  return pb.buildURL('/api/files/${Uri.encodeComponent(col)}/${Uri.encodeComponent('${rec['id']}')}/${Uri.encodeComponent(file)}', thumb == null ? {} : {'thumb': thumb}).toString();
+}
+List<String> strList(dynamic v) => v is List ? v.map((e) => '$e').toList() : (v is String && v.isNotEmpty ? [v] : []);
+String prodPhoto(J? p, [String thumb = '200x200']) {
+  final ph = strList(p?['photos']);
+  return ph.isEmpty ? '' : fileURL(p, ph.first, thumb: thumb);
+}
+
+// ---------- Заказы ----------
+const ORDER_EXPAND = 'shop,supplier,reject_reason,order_items_via_order.product';
+String orderNo(dynamic n) => '${n ?? ''}'.padLeft(4, '0');
+J ex(J o, String k) { final e = o['expand']; if (e is Map && e[k] is Map) return J.from(e[k]); return {}; }
+List<J> exList(J o, String k) { final e = o['expand']; if (e is Map && e[k] is List) return (e[k] as List).map((x) => J.from(x as Map)).toList(); return []; }
+List<J> items(J o) => exList(o, 'order_items_via_order');
+num lineSum(J l) => numOf(l['price']) * numOf(l['qty']);
+String qtyText(J l) { final q = numOf(l['qty']); return '${q == q.roundToDouble() ? q.round() : q.toString().replaceAll('.', ',')} ${l['unit'] ?? ''}'; }
+J shopOf(J o) => ex(o, 'shop');
+J supOf(J o) => ex(o, 'supplier');
+
+// Причина отказа: от поставщика (из справочника и комментарий) или отмена Zakup.KG (только комментарий)
+({bool admin, String text}) rejectText(J o) {
+  final r = ex(o, 'reject_reason');
+  final c = '${o['reject_comment'] ?? ''}';
+  if ('${o['reject_reason'] ?? ''}'.isEmpty && c.isNotEmpty) return (admin: true, text: c);
+  final t = '${r['text'] ?? ''}';
+  if (c.isNotEmpty && t != c) return (admin: false, text: t == 'Другое' || t.isEmpty ? c : '$t: $c');
+  return (admin: false, text: t);
+}
+
+// Оплата: now — сразу при получении, defer — в отсрочку на 15 календарных дней с доставки, без пени.
+const DEFER_DAYS = 15;
+const DEFER_TERMS = 'Отсрочка 15 календарных дней с доставки. Долг можно погасить досрочно.';
+String payWay(J o) => o['payment'] == 'defer' ? 'В отсрочку на $DEFER_DAYS дн.' : 'Сразу при получении';
+String dueISO(J o) => o['payment'] == 'defer' && '${o['delivered_at'] ?? ''}'.isNotEmpty ? addDays(isoOf(o['delivered_at']), DEFER_DAYS) : '';
+int overdueDays(J o) {
+  final d = dueISO(o);
+  if (d.isEmpty || o['paid'] == true || o['status'] != 'delivered') return 0;
+  final k = dayDiff(d) ?? 0;
+  return k < 0 ? -k : 0;
+}
+String dueText(J o) {
+  final d = dueISO(o);
+  if (d.isEmpty) return '';
+  final k = dayDiff(d) ?? 0;
+  return '${tr('до')} ${dm(d)}${k > 0 ? ', ${tr('осталось')} $k ${tr('дн.')}' : k == 0 ? ', ${tr('сегодня')}' : ', ${tr('просрочен на')} ${-k} ${tr('дн.')}'}';
+}
+bool hasInvoice(J o) => o['status'] == 'in_work' || o['status'] == 'delivered';
+
+// Случайный id записи PocketBase (15 символов a-z0-9) для пакетного заказа
+String newId() {
+  const a = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  final r = Random.secure();
+  return List.generate(15, (_) => a[r.nextInt(36)]).join();
+}
+
+String jsonStr(Object v) => jsonEncode(v);

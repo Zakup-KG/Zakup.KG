@@ -1,0 +1,217 @@
+// Состояние сеанса: кто вошёл, его компания, справочники, корзина, счётчики, живые обновления.
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:pocketbase/pocketbase.dart';
+
+import 'core.dart';
+import 'i18n.dart';
+
+class CartItem {
+  String pid;
+  int q;
+  bool urgent;
+  CartItem(this.pid, this.q, this.urgent);
+  J toJson() => {'pid': pid, 'q': q, 'urgent': urgent};
+}
+
+class AppState extends ChangeNotifier {
+  J? me, co;
+  String? role; // shop | supplier | courier
+  List<J> cats = [], reasons = [];
+  Map<String, bool> flags = {};
+  final Map<String, J> prod = {}; // товары, которые уже видели (для корзины и карточки)
+  List<CartItem> cart = [];
+  int unread = 0, newOrders = 0, work = 0;
+  bool needsCompany = false; // регистрация оборвалась после создания аккаунта
+
+  bool flag(String k) => flags[k] != false;
+  bool get working => co?['status'] == 'active';
+  String get uid => '${me?['id'] ?? ''}';
+
+  void refresh() => notifyListeners();
+
+  // ---------- Вход ----------
+  /// Сеанс открыт: загрузить компанию и справочники. false — нужно показать вход.
+  Future<bool> afterLogin() async {
+    final rec = pb.authStore.record;
+    if (rec == null || rec.collectionName != 'users') {
+      pb.authStore.clear();
+      return false;
+    }
+    me = rec.toJson();
+    role = '${me!['role']}';
+    if ('${me!['company'] ?? ''}'.isEmpty && role != 'courier') {
+      needsCompany = true;
+      notifyListeners();
+      return true;
+    }
+    needsCompany = false;
+    final res = await Future.wait([
+      pb.collection('companies').getOne('${me!['company']}'),
+      pb.collection('categories').getFullList(filter: 'active = true', sort: 'sort_order,name'),
+      pb.collection('reject_reasons').getFullList(filter: 'active = true', sort: 'sort_order,text'),
+      pb.collection('settings').getFullList(),
+    ]);
+    co = (res[0] as RecordModel).toJson();
+    cats = (res[1] as List<RecordModel>).map((r) => r.toJson()).toList();
+    reasons = (res[2] as List<RecordModel>).map((r) => r.toJson()).toList();
+    flags = {for (final f in res[3] as List<RecordModel>) '${f.data['key']}': f.data['enabled'] == true};
+    final l = '${me!['language'] ?? ''}';
+    if ((l == 'ru' || l == 'ky') && l != lang) setLang(l, fromServer: true);
+    loadCart();
+    startLive();
+    refreshBadges();
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> login(String phone, String pw) async {
+    await pb.collection('users').authWithPassword(phone, pw);
+  }
+
+  void logout() {
+    stopLive();
+    pb.authStore.clear();
+    me = null;
+    co = null;
+    role = null;
+    prod.clear();
+    cart = [];
+    unread = newOrders = work = 0;
+    needsCompany = false;
+    notifyListeners();
+  }
+
+  // ---------- Язык ----------
+  void setLang(String l, {bool fromServer = false}) {
+    langN.value = l;
+    prefs.setString('zk-lang', l);
+    // Язык запоминается в аккаунте, чтобы приложение, сайт и уведомления были на нём же.
+    if (!fromServer && me != null && me!['language'] != l) {
+      pb.collection('users').update(uid, body: {'language': l}).then((u) { me = u.toJson(); }, onError: (_) {});
+    }
+    notifyListeners();
+  }
+
+  // ---------- Корзина (хранится на телефоне для каждого аккаунта) ----------
+  String get _cartKey => 'zk-cart-$uid';
+  void loadCart() {
+    try {
+      final raw = prefs.getString(_cartKey);
+      cart = raw == null ? [] : (jsonDecode(raw) as List).map((x) => CartItem('${x['pid']}', (x['q'] as num).toInt(), x['urgent'] == true)).toList();
+    } catch (_) {
+      cart = [];
+    }
+  }
+
+  void saveCart() {
+    if (cart.isEmpty) {
+      prefs.remove(_cartKey);
+    } else {
+      prefs.setString(_cartKey, jsonEncode(cart.map((c) => c.toJson()).toList()));
+    }
+    notifyListeners();
+  }
+
+  void addToCart(String pid, int q, bool urgent) {
+    final i = cart.indexWhere((c) => c.pid == pid);
+    if (i > -1) {
+      cart[i].q += q;
+      cart[i].urgent = cart[i].urgent || urgent;
+    } else {
+      cart.add(CartItem(pid, q, urgent));
+    }
+    saveCart();
+  }
+
+  CartItem? inCart(String pid) {
+    for (final c in cart) {
+      if (c.pid == pid) return c;
+    }
+    return null;
+  }
+
+  // Оплата заказа: now — сразу при получении, defer — в отсрочку. Последний выбор запоминается.
+  String get payMode => prefs.getString('zk-pay-$uid') == 'defer' ? 'defer' : 'now';
+  set payMode(String v) {
+    prefs.setString('zk-pay-$uid', v);
+    notifyListeners();
+  }
+
+  // ---------- Счётчики ----------
+  Future<int> count(String col, String filter) async => (await pb.collection(col).getList(page: 1, perPage: 1, filter: filter, fields: 'id')).totalItems;
+
+  Future<void> refreshBadges() async {
+    try {
+      unread = await count('notifications', 'read = false');
+      if (role == 'supplier') newOrders = await count('orders', "status = 'new'");
+      if (role == 'courier') work = await count('orders', "status = 'in_work'");
+    } catch (_) {/* не главное */}
+    notifyListeners();
+  }
+
+  // ---------- Живые обновления ----------
+  // Экран подписывается на tick и перечитывает данные, когда что-то изменилось на сервере.
+  final ValueNotifier<int> ordersTick = ValueNotifier(0);
+  final ValueNotifier<int> notifTick = ValueNotifier(0);
+  final ValueNotifier<int> supportTick = ValueNotifier(0);
+  final StreamController<String> toasts = StreamController.broadcast();
+  final List<UnsubscribeFunc> _live = [];
+  Timer? _poll;
+
+  Future<void> startLive() async {
+    stopLive();
+    void on(String col, RecordSubscriptionEvent e) {
+      final r = e.record?.toJson() ?? {};
+      switch (col) {
+        case 'notifications':
+          if (e.action == 'create' && r['text'] != null) toasts.add('${r['text']}');
+          notifTick.value++;
+          refreshBadges();
+        case 'ticket_messages':
+          supportTick.value++;
+          if (e.action == 'create' && r['admin'] == true) toasts.add(tr('Новый ответ поддержки'));
+        case 'companies':
+          if (co != null && r['id'] == co!['id']) {
+            final was = co!['status'];
+            co = r;
+            if (was != co!['status'] && co!['status'] == 'active') toasts.add(tr('Компания проверена, можно работать'));
+            notifyListeners();
+          }
+        case 'settings':
+          flags['${r['key']}'] = r['enabled'] == true;
+          notifyListeners();
+        default:
+          ordersTick.value++;
+          refreshBadges();
+      }
+    }
+
+    // Веб-версия не всегда держит живое соединение, поэтому данные ещё и перечитываются раз в 20 секунд.
+    _poll = Timer.periodic(Duration(seconds: kIsWeb ? 20 : 60), (_) {
+      ordersTick.value++;
+      notifTick.value++;
+      refreshBadges();
+    });
+    for (final c in ['notifications', 'orders', 'ticket_messages', 'companies', 'settings']) {
+      try {
+        _live.add(await pb.collection(c).subscribe('*', (e) => on(c, e)));
+      } catch (_) {/* без живых обновлений тоже работает */}
+    }
+  }
+
+  void stopLive() {
+    _poll?.cancel();
+    _poll = null;
+    for (final u in _live) {
+      try {
+        u();
+      } catch (_) {}
+    }
+    _live.clear();
+  }
+}
+
+final app = AppState();
