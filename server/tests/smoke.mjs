@@ -81,7 +81,7 @@ ok(supTerms.status === 200, "сроки доставки и отсрочку п�
 
 console.log("Товары");
 const cats = await list("categories", sup.token);
-ok(cats.data.items.length === 5, "5 категорий из справочника");
+ok(cats.data.items.length >= 21, "категории из справочника (не меньше 21)", cats.data.items.length);
 const milk = await create("products", { supplier: sup.company.id, category: cats.data.items[0].id, name: "Молоко 3,2%", volume: 1, volume_unit: "l", pack_type: "box", pack_qty: 12, price: 960, in_stock: true }, sup.token);
 const kefir = await create("products", { supplier: sup.company.id, category: cats.data.items[0].id, name: "Кефир", pack_type: "piece", price: 85, in_stock: true }, sup.token);
 const gone = await create("products", { supplier: sup.company.id, category: cats.data.items[0].id, name: "Сметана", pack_type: "piece", price: 120, in_stock: false }, sup.token);
@@ -92,6 +92,10 @@ const hideBySupplier = await update("products", milk.data.id, { hidden: true }, 
 ok(hideBySupplier.status >= 400, "отметку «скрыт» ставит только админ");
 const shopEdits = await update("products", milk.data.id, { price: 1 }, shop.token);
 ok(shopEdits.status >= 400, "магазин не меняет чужой товар");
+const cheaper = await update("products", gone.data.id, { price: 100 }, sup.token);
+ok(cheaper.data.old_price === 120, "при смене цены старая цена ставится сама", cheaper.data);
+const manualOld = await update("products", gone.data.id, { name: "Сметана 20%", old_price: 999 }, sup.token);
+ok(manualOld.data.old_price === 120, "старую цену вручную не поменять", manualOld.data);
 
 console.log("Доставщик");
 const courierPhone = phone("15");
