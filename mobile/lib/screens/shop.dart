@@ -45,12 +45,7 @@ class ShopCard extends StatelessWidget {
                   _mini(Icons.add, () { inCart.q++; app.saveCart(); }, z),
                 ]),
               )
-            : IconButton.filled(
-                tooltip: tr('В корзину'),
-                visualDensity: VisualDensity.compact,
-                onPressed: () { app.addToCart('${p['id']}', 1, false); toast('${tr('В корзине:')} ${p['name']}, ${supName(p)}'); },
-                icon: const Icon(Icons.add),
-              );
+            : AddBtn(onTap: () { app.addToCart('${p['id']}', 1, false); toast('${tr('В корзине:')} ${p['name']}, ${supName(p)}'); });
     final flag = isNew(p) ? const Padding(padding: EdgeInsets.only(bottom: 4), child: Pill('Новинка', 'new')) : const SizedBox.shrink();
     final img = ProdImg(prodPhoto(p), big: prodPhoto(p, '600x0'), name: nameVol(p), size: grid ? 120 : 72);
     final open = () => Navigator.push(context, MaterialPageRoute(builder: (_) => ItemScreen('${p['id']}')));
@@ -89,7 +84,7 @@ class ShopCard extends StatelessWidget {
     );
   }
 
-  Widget _mini(IconData i, VoidCallback f, Zk z) => InkWell(onTap: f, customBorder: const CircleBorder(), child: Padding(padding: const EdgeInsets.all(8), child: Icon(i, size: 18, color: z.green)));
+  Widget _mini(IconData i, VoidCallback f, Zk z) => InkWell(onTap: f, customBorder: const CircleBorder(), child: Padding(padding: const EdgeInsets.all(8), child: ZIcon(i, size: 18, color: z.green)));
 }
 
 Widget productGrid(BuildContext context, List<J> list, bool grid) {
@@ -107,13 +102,42 @@ Widget productGrid(BuildContext context, List<J> list, bool grid) {
   );
 }
 
-Widget viewBtn(String key, VoidCallback changed) {
-  final grid = (prefs.getString('zk-v-$key') ?? 'grid') == 'grid';
-  return IconButton(
+/// Вид списка: блоками (grid) или списком. По умолчанию как в макете MVP.
+bool gridView(String key, [String def = 'grid']) => (prefs.getString('zk-v-$key') ?? def) == 'grid';
+
+Widget viewBtn(String key, VoidCallback changed, {String def = 'grid'}) {
+  final grid = gridView(key, def);
+  return TopBtn(
+    grid ? Icons.view_list_outlined : Icons.grid_view_outlined,
     tooltip: tr(grid ? 'Показать списком' : 'Показать блоками'),
-    icon: Icon(grid ? Icons.view_list_outlined : Icons.grid_view_outlined),
     onPressed: () { prefs.setString('zk-v-$key', grid ? 'list' : 'grid'); changed(); },
   );
+}
+
+/// Зелёная кнопка «+» в карточке товара (как .add в макете)
+class AddBtn extends StatelessWidget {
+  final VoidCallback onTap;
+  const AddBtn({super.key, required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final z = zk(context);
+    return Tooltip(
+      message: tr('В корзину'),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Ink(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(gradient: z.grad, borderRadius: BorderRadius.circular(12), boxShadow: z.shGreen),
+            child: const Center(child: ZIcon(Icons.add, size: 22, color: Colors.white)),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 // ---------- Лента и каталог ----------
@@ -173,26 +197,57 @@ class _BrowseState extends State<_Browse> {
 
   void again() => setState(() { _k++; });
 
+  // Сканер штрихкода: найденный код подставляется в поиск
+  Future<void> scan() async {
+    final code = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const ScanScreen.barcode()));
+    if (code == null || !mounted) return;
+    search.text = code.trim();
+    page = 1;
+    again();
+  }
+
   @override
   Widget build(BuildContext context) {
     final co = app.co ?? {};
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 70,
         title: widget.feed
-            ? Row(children: [Avatar('${co['name']}', url: fileURL(co, '${co['logo'] ?? ''}', thumb: '100x100'), size: 34), const Gap(10), Expanded(child: Text('${co['name'] ?? ''}', overflow: TextOverflow.ellipsis))])
+            ? Row(children: [MiniAvatar('${co['name']}', url: fileURL(co, '${co['logo'] ?? ''}', thumb: '100x100')), const Gap(12), Expanded(child: Text('${co['name'] ?? ''}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)))])
             : Text(tr('Каталог')),
-        actions: [viewBtn(key, again), const BellButton()],
-      ),
-      body: Column(children: [
-        pendingBanner(context, 'shop', app.co),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-          child: TextField(
-            controller: search,
-            onChanged: (_) => _t = debounce(_t, () { page = 1; again(); }),
-            decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr(widget.feed ? 'Название или штрихкод' : 'Поиск в каталоге'), isDense: true),
+        actions: [const BellButton(), viewBtn(key, again)],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(62),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: search,
+                  onChanged: (_) => _t = debounce(_t, () { page = 1; again(); }),
+                  decoration: searchDeco(context, tr(widget.feed ? 'Название или штрихкод' : 'Поиск в каталоге')),
+                ),
+              ),
+              if (widget.feed) ...[
+                const Gap(10),
+                SizedBox(
+                  width: 46,
+                  height: 46,
+                  child: IconButton(
+                    tooltip: tr('Сканер штрихкодов'),
+                    style: IconButton.styleFrom(backgroundColor: zk(context).card, foregroundColor: zk(context).text, side: BorderSide(color: zk(context).line), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                    icon: const ZIcon(Icons.document_scanner_outlined),
+                    onPressed: scan,
+                  ),
+                ),
+              ],
+            ]),
           ),
         ),
+      ),
+      body: Column(children: [
+        const Gap(12),
+        pendingBanner(context, 'shop', app.co),
         if (widget.feed)
           Chips<String>(options: const [('all', 'Все'), ('new', 'Новинки'), ('sale', 'Скидки')], value: filter, onPick: (v) { filter = v; search.clear(); page = 1; again(); })
         else
@@ -209,7 +264,7 @@ class _BrowseState extends State<_Browse> {
                 final q = search.text.trim();
                 final title = widget.feed ? (q.isNotEmpty ? '${tr('Найдено')}: ${d.total}' : tr(filter == 'new' ? 'Новинки' : filter == 'sale' ? 'Скидки' : 'Свежие товары')) : null;
                 return pullList(onRefresh: () async { catCounts = {}; await reload(); }, children: [
-                  if (title != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Bold(title, size: 18)),
+                  if (title != null) Padding(padding: const EdgeInsets.fromLTRB(2, 0, 2, 10), child: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: zk(context).muted))),
                   if (d.items.isEmpty) EmptyBox(Icons.search, tr('Ничего не найдено')) else productGrid(context, d.items, (prefs.getString('zk-v-$key') ?? 'grid') == 'grid'),
                   if (d.total > d.items.length) Padding(padding: const EdgeInsets.only(top: 12), child: OutlinedButton(onPressed: () { page++; again(); }, child: Text('${tr('Показать ещё')} (${d.items.length} ${tr('из')} ${d.total})'))),
                 ]);
@@ -283,9 +338,9 @@ class _ItemScreenState extends State<ItemScreen> {
         ZCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Bold(tr('Количество')), Muted('${tr('в')} ${tr(t.inU)}', size: 12)])),
-            IconButton.outlined(onPressed: q > 1 ? () => setState(() => q--) : null, icon: const Icon(Icons.remove)),
+            IconButton.outlined(onPressed: q > 1 ? () => setState(() => q--) : null, icon: const ZIcon(Icons.remove)),
             SizedBox(width: 64, child: TextField(controller: qc, textAlign: TextAlign.center, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], onSubmitted: (v) => setState(() => q = (int.tryParse(v) ?? 1).clamp(1, 99999)), onChanged: (v) => q = (int.tryParse(v) ?? 1).clamp(1, 99999), decoration: const InputDecoration(isDense: true))),
-            IconButton.outlined(onPressed: () => setState(() => q++), icon: const Icon(Icons.add)),
+            IconButton.outlined(onPressed: () => setState(() => q++), icon: const ZIcon(Icons.add)),
           ]),
           if (app.flag('urgent_orders')) ...[
             const Gap(8),
@@ -293,7 +348,7 @@ class _ItemScreenState extends State<ItemScreen> {
               contentPadding: EdgeInsets.zero,
               value: urgent,
               onChanged: (v) => setState(() => urgent = v),
-              secondary: Icon(Icons.local_fire_department, color: z.warn),
+              secondary: ZIcon(Icons.local_fire_department, color: z.warn),
               title: Text(tr('Срочно'), style: const TextStyle(fontWeight: FontWeight.w800)),
               subtitle: Text(tr('Срочно, привезти сегодня')),
             ),
@@ -402,7 +457,7 @@ class _CartScreenState extends State<CartScreen> {
           listen: [tickOf('cart')],
           build: (context, _, reload) {
             if (app.cart.isEmpty) {
-              return EmptyBox(Icons.shopping_cart_outlined, tr('Корзина пуста'), action: FilledButton(onPressed: () { tabN.value = ''; tabN.value = 'catalog'; }, child: Text(tr('Перейти в каталог'))));
+              return Center(child: SingleChildScrollView(child: EmptyBox(Icons.shopping_cart_outlined, tr('Корзина пуста'), action: FilledButton(onPressed: () { tabN.value = ''; tabN.value = 'catalog'; }, child: Text(tr('Перейти в каталог'))))));
             }
             final warn = !app.flag('accept_orders') ? 'Zakup.KG временно остановил приём заказов. Корзина сохранится.' : !app.working ? 'Заказы можно отправлять после проверки компании. Корзина сохранится.' : '';
             return pullList(onRefresh: reload, children: [
@@ -476,17 +531,17 @@ class _CartScreenState extends State<CartScreen> {
             FilterChip(
               selected: c.urgent,
               onSelected: (v) { c.urgent = v; app.saveCart(); toast(tr(v ? 'Срочно, привезти сегодня' : 'Обычный заказ')); },
-              avatar: Icon(Icons.local_fire_department, size: 16, color: c.urgent ? Colors.white : z.warn),
+              avatar: ZIcon(Icons.local_fire_department, size: 16, color: c.urgent ? Colors.white : z.warn),
               label: Text(tr('СРОЧНО')),
               selectedColor: z.warn,
             ),
           const Spacer(),
           if (!off) ...[
-            IconButton(onPressed: c.q > 1 ? () { c.q--; app.saveCart(); } : null, icon: const Icon(Icons.remove_circle_outline)),
+            IconButton(onPressed: c.q > 1 ? () { c.q--; app.saveCart(); } : null, icon: const ZIcon(Icons.remove_circle_outline)),
             Bold('${c.q}'),
-            IconButton(onPressed: () { c.q++; app.saveCart(); }, icon: const Icon(Icons.add_circle_outline)),
+            IconButton(onPressed: () { c.q++; app.saveCart(); }, icon: const ZIcon(Icons.add_circle_outline)),
           ],
-          IconButton(tooltip: tr('Удалить'), onPressed: () { app.cart.remove(c); app.saveCart(); }, icon: Icon(Icons.delete_outline, color: z.red)),
+          IconButton(tooltip: tr('Удалить'), onPressed: () { app.cart.remove(c); app.saveCart(); }, icon: ZIcon(Icons.delete_outline, color: z.red)),
         ]),
       ]),
     );
@@ -494,7 +549,7 @@ class _CartScreenState extends State<CartScreen> {
 }
 
 // ---------- Заказы магазина ----------
-const SO_F = [('sent', 'Отправлен запрос', "status = 'new'"), ('acc', 'Принят / Отказ', "(status = 'in_work' || status = 'rejected')"), ('done', 'Доставлено', "status = 'delivered'")];
+const SO_F = [('sent', 'Запросы', "status = 'new'"), ('acc', 'Принят / Отказ', "(status = 'in_work' || status = 'rejected')"), ('done', 'Доставлено', "status = 'delivered'")];
 
 /// Путь заказа от отправки до доставки (или отказа)
 class Lineup extends StatelessWidget {
@@ -515,7 +570,7 @@ class Lineup extends StatelessWidget {
       for (final s in steps)
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            CircleAvatar(radius: 10, backgroundColor: s.$4 ? z.red : s.$3 ? z.green : z.line, child: s.$3 ? Icon(s.$4 ? Icons.close : Icons.check, size: 13, color: Colors.white) : null),
+            CircleAvatar(radius: 10, backgroundColor: s.$4 ? z.red : s.$3 ? z.green : z.line, child: s.$3 ? ZIcon(s.$4 ? Icons.close : Icons.check, size: 13, color: Colors.white) : null),
             Expanded(child: Container(height: 2, color: s == steps.last ? Colors.transparent : (s.$3 ? z.green : z.line))),
           ]),
           const Gap(4),
@@ -598,7 +653,7 @@ class ShopOrderScreen extends StatelessWidget {
               if (o['status'] == 'in_work' && '${o['courier_name'] ?? ''}'.isNotEmpty) InfoLine(Icons.local_shipping_outlined, '${tr('Доставит')} ${o['courier_name']}, ${tr('поставка')} ${dmy(o['delivery_date'])}'),
               OrderItemsCard(o),
               if (o['status'] == 'in_work' && app.flag('qr_delivery')) DeliveryQr(o),
-              if (hasInvoice(o)) ZCard(padding: EdgeInsets.zero, child: ExpansionTile(shape: const Border(), leading: const Icon(Icons.picture_as_pdf_outlined), title: Text(tr('Накладная'), style: const TextStyle(fontWeight: FontWeight.w800)), childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8), children: [InvoiceBlock(o)])),
+              if (hasInvoice(o)) ZCard(padding: EdgeInsets.zero, child: ExpansionTile(shape: const Border(), leading: const ZIcon(Icons.picture_as_pdf_outlined), title: Text(tr('Накладная'), style: const TextStyle(fontWeight: FontWeight.w800)), childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8), children: [InvoiceBlock(o)])),
             ])),
           );
         },

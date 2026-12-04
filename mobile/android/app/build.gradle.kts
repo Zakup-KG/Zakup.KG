@@ -11,10 +11,13 @@ android {
         abortOnError = false
     }
     namespace = "kg.zakup.zakup_kg"
-    compileSdk = flutter.compileSdkVersion
+    // Уведомления (flutter_local_notifications) требуют сборку под Android API 37; на каких телефонах работает, это не меняет
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // Нужно для уведомлений (flutter_local_notifications)
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -51,4 +54,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

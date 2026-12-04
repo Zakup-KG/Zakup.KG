@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core.dart';
 import 'i18n.dart';
+import 'push.dart';
 import 'screens/auth.dart';
 import 'screens/home.dart';
 import 'state.dart';
@@ -20,6 +21,7 @@ Future<void> main() async {
   langN.value = prefs.getString('zk-lang') == 'ky' ? 'ky' : 'ru';
   themeN.value = prefs.getString('zk-theme') ?? 'auto';
   initClient();
+  unawaited(initPush()); // не задерживает запуск
   runApp(const ZakupApp());
 }
 

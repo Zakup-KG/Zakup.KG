@@ -3,6 +3,8 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Сканирование QR при доставке -->
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Уведомления о заказах в шторке телефона -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="Zakup.KG"
         android:usesCleartextTraffic="true"

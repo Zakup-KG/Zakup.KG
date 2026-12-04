@@ -34,7 +34,7 @@ class DeliveryQr extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ZCard(
         child: Column(children: [
-          Row(children: [Icon(Icons.qr_code_2, color: zk(context).green), const Gap(8), Expanded(child: Bold(tr('QR-подтверждение доставки'), size: 16))]),
+          Row(children: [ZIcon(Icons.qr_code_2, color: zk(context).green), const Gap(8), Expanded(child: Bold(tr('QR-подтверждение доставки'), size: 16))]),
           const Gap(12),
           Container(
             padding: const EdgeInsets.all(12),
@@ -47,16 +47,18 @@ class DeliveryQr extends StatelessWidget {
       );
 }
 
-/// Сканер QR. Возвращает текст кода или null, если закрыли.
+/// Сканер QR или штрихкода (barcode: true). Возвращает текст кода или null, если закрыли.
 class ScanScreen extends StatefulWidget {
   final String title, hint;
-  const ScanScreen({super.key, this.title = 'Доставка по QR', this.hint = 'Наведите камеру на QR-код магазина'});
+  final bool barcode;
+  const ScanScreen({super.key, this.title = 'Доставка по QR', this.hint = 'Наведите камеру на QR-код магазина', this.barcode = false});
+  const ScanScreen.barcode({super.key, this.title = 'Сканер штрихкодов', this.hint = 'Штрихкод на упаковке (EAN-13)'}) : barcode = true;
   @override
   State<ScanScreen> createState() => _ScanScreenState();
 }
 
 class _ScanScreenState extends State<ScanScreen> {
-  final controller = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
+  late final controller = MobileScannerController(formats: widget.barcode ? const [BarcodeFormat.ean13, BarcodeFormat.ean8, BarcodeFormat.upcA, BarcodeFormat.upcE, BarcodeFormat.code128] : const [BarcodeFormat.qrCode]);
   bool done = false;
 
   @override
@@ -69,7 +71,7 @@ class _ScanScreenState extends State<ScanScreen> {
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: Colors.black,
         appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: Text(tr(widget.title), style: const TextStyle(color: Colors.white)), actions: [
-          IconButton(tooltip: tr('Фонарик'), icon: const Icon(Icons.flashlight_on_outlined), onPressed: () => controller.toggleTorch()),
+          IconButton(tooltip: tr('Фонарик'), icon: const ZIcon(Icons.flashlight_on_outlined), onPressed: () => controller.toggleTorch()),
         ]),
         body: Stack(children: [
           MobileScanner(
@@ -86,7 +88,7 @@ class _ScanScreenState extends State<ScanScreen> {
               child: Text('${tr('Камера недоступна')}: ${e.errorDetails?.message ?? e.errorCode.name}. ${tr('Разрешите доступ к камере в настройках телефона.')}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
             )),
           ),
-          Center(child: Container(width: 250, height: 250, decoration: BoxDecoration(border: Border.all(color: const Color(0xFF03F48D), width: 3), borderRadius: BorderRadius.circular(22)))),
+          Center(child: Container(width: widget.barcode ? 290 : 250, height: widget.barcode ? 150 : 250, decoration: BoxDecoration(border: Border.all(color: const Color(0xFF03F48D), width: 3), borderRadius: BorderRadius.circular(22)))),
           Positioned(left: 24, right: 24, bottom: 48, child: Text(tr(widget.hint), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700))),
         ]),
       );
@@ -187,7 +189,7 @@ class _InvoicePdfButtonState extends State<InvoicePdfButton> {
           }
           if (mounted) setState(() => busy = false);
         },
-        icon: const Icon(Icons.picture_as_pdf_outlined),
+        icon: const ZIcon(Icons.picture_as_pdf_outlined),
         label: Text(tr(busy ? 'Готовим…' : 'Скачать PDF')),
       );
 }

@@ -216,6 +216,8 @@ String prodPhoto(J? p, [String thumb = '200x200']) {
 const ORDER_EXPAND = 'shop,supplier,reject_reason,order_items_via_order.product';
 String orderNo(dynamic n) => '${n ?? ''}'.padLeft(4, '0');
 J ex(J o, String k) { final e = o['expand']; if (e is Map && e[k] is Map) return J.from(e[k]); return {}; }
+/// Сообщение в поддержке от сотрудника Zakup.KG (в поле admin — id сотрудника, а не true/false).
+bool fromSupport(J m) => '${m['admin'] ?? ''}'.isNotEmpty;
 List<J> exList(J o, String k) { final e = o['expand']; if (e is Map && e[k] is List) return (e[k] as List).map((x) => J.from(x as Map)).toList(); return []; }
 List<J> items(J o) => exList(o, 'order_items_via_order');
 num lineSum(J l) => numOf(l['price']) * numOf(l['qty']);

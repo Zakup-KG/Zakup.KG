@@ -6,6 +6,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'core.dart';
 import 'i18n.dart';
+import 'zicon.dart';
+
+export 'zicon.dart';
 
 // ---------- Цвета (как на сайте) ----------
 class Zk {
@@ -27,6 +30,19 @@ class Zk {
   Color get redBg => dark ? const Color(0xFF3B1C19) : const Color(0xFFFDE8E6);
   Color get blue => dark ? const Color(0xFF7FB3F0) : const Color(0xFF1D5FA8);
   Color get blueBg => dark ? const Color(0xFF182A3F) : const Color(0xFFE6EFFA);
+  Color get greenHi => dark ? const Color(0xFF3DBD6C) : const Color(0xFF22A350);
+  Color get greenDark => dark ? const Color(0xFF24884A) : const Color(0xFF0F6B31);
+  Color get border => dark ? const Color(0xFF34413A) : const Color(0xFFD3DAD5);
+  Color get urgent => dark ? const Color(0xFFF07468) : const Color(0xFFD8392C);
+
+  /// Зелёная заливка кнопок, как в макете MVP (сверху светлее)
+  LinearGradient get grad => LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [greenHi, green]);
+  /// Мягкая тень карточек (--sh-1 в макете)
+  List<BoxShadow> get sh1 => dark
+      ? const [BoxShadow(color: Color(0x66000000), blurRadius: 2, offset: Offset(0, 1)), BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 2))]
+      : const [BoxShadow(color: Color(0x0D14281C), blurRadius: 2, offset: Offset(0, 1)), BoxShadow(color: Color(0x0D14281C), blurRadius: 8, offset: Offset(0, 2))];
+  /// Зелёная тень кнопок (--sh-green)
+  List<BoxShadow> get shGreen => [BoxShadow(color: green.withValues(alpha: dark ? .25 : .30), blurRadius: 12, offset: const Offset(0, 4))];
 }
 
 Zk zk(BuildContext c) => Zk(Theme.of(c).brightness == Brightness.dark);
@@ -35,18 +51,74 @@ ThemeData zkTheme(Brightness b) {
   final z = Zk(b == Brightness.dark);
   final base = ThemeData(
     brightness: b,
-    colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF16803C), brightness: b, primary: z.green, surface: z.card),
+    colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF16803C), brightness: b, primary: z.green, surface: z.card, onSurface: z.text, onSurfaceVariant: z.muted, outline: z.border, outlineVariant: z.line, secondaryContainer: z.greenBg, onSecondaryContainer: z.green, surfaceContainerHighest: z.soft, surfaceContainerLow: z.card, surfaceContainer: z.card, surfaceContainerHigh: z.card),
     scaffoldBackgroundColor: z.bg,
     useMaterial3: true,
+    // Шрифт как в макете MVP; кыргызские Ң ң — из Roboto
+    fontFamily: 'Manrope',
+    fontFamilyFallback: const ['Roboto'],
   );
+  final shape14 = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
   return base.copyWith(
-    appBarTheme: AppBarTheme(backgroundColor: z.bg, surfaceTintColor: Colors.transparent, foregroundColor: z.text, elevation: 0, titleTextStyle: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: z.text)),
-    cardTheme: CardThemeData(color: z.card, elevation: 0, margin: EdgeInsets.zero, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: z.line))),
-    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: const Size(48, 50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)), textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
-    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: const Size(48, 50), foregroundColor: z.text, side: BorderSide(color: z.line, width: 1.5), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)), textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
-    inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: z.card, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: z.line)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: z.line)), contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14)),
-    navigationBarTheme: NavigationBarThemeData(backgroundColor: z.card, indicatorColor: z.greenBg, labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: z.text))),
+    textTheme: base.textTheme.apply(bodyColor: z.text, displayColor: z.text),
+    // Шапка — белая плашка со скруглением снизу, как .top в макете
+    appBarTheme: AppBarTheme(
+      backgroundColor: z.card,
+      surfaceTintColor: Colors.transparent,
+      foregroundColor: z.text,
+      elevation: 2,
+      scrolledUnderElevation: 2,
+      toolbarHeight: 64,
+      shadowColor: z.dark ? Colors.black : const Color(0x5514281C),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(bottom: Radius.circular(22))),
+      titleSpacing: 16,
+      titleTextStyle: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: const ['Roboto'], fontSize: 22, fontWeight: FontWeight.w800, color: z.text),
+      actionsPadding: const EdgeInsets.only(right: 10),
+    ),
+    cardTheme: CardThemeData(color: z.card, elevation: 0, margin: EdgeInsets.zero, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: const Size(48, 50), backgroundColor: z.green, foregroundColor: Colors.white, elevation: 3, shadowColor: z.green.withValues(alpha: .45), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)), textStyle: const TextStyle(fontFamily: 'Manrope', fontSize: 16, fontWeight: FontWeight.w800))),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: const Size(48, 50), backgroundColor: z.card, foregroundColor: z.text, side: BorderSide(color: z.line, width: 1), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)), textStyle: const TextStyle(fontFamily: 'Manrope', fontSize: 16, fontWeight: FontWeight.w700))),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: z.green, textStyle: const TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700))),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: z.green, foregroundColor: Colors.white, elevation: 4, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17))),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: z.card,
+      hintStyle: TextStyle(color: z.muted, fontWeight: FontWeight.w500),
+      prefixIconColor: z.muted,
+      suffixIconColor: z.muted,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: z.line)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: z.line)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: z.green, width: 1.6)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+    ),
+    // Нижнее меню как в макете: выбранный раздел — зелёный на серой плашке
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: z.card,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      height: 70,
+      indicatorColor: z.dark ? const Color(0x12FFFFFF) : const Color(0x0F000000),
+      indicatorShape: shape14,
+      labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(fontFamily: 'Manrope', fontSize: 11, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w600, color: s.contains(WidgetState.selected) ? z.green : z.muted)),
+      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(size: 24, color: s.contains(WidgetState.selected) ? z.green : z.muted)),
+    ),
     chipTheme: ChipThemeData(backgroundColor: z.card, selectedColor: z.green, side: BorderSide(color: z.line), labelStyle: TextStyle(color: z.text, fontWeight: FontWeight.w600), secondaryLabelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700), checkmarkColor: Colors.white, showCheckmark: false),
+    segmentedButtonTheme: SegmentedButtonThemeData(style: ButtonStyle(
+      shape: WidgetStatePropertyAll(shape14),
+      side: WidgetStatePropertyAll(BorderSide(color: z.line)),
+      backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? z.green : z.card),
+      foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : z.text),
+      textStyle: const WidgetStatePropertyAll(TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w700)),
+    )),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : z.card),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? z.green : z.border),
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+    ),
+    checkboxTheme: CheckboxThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: z.card, surfaceTintColor: Colors.transparent),
+    dialogTheme: DialogThemeData(backgroundColor: z.card, surfaceTintColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
+    listTileTheme: ListTileThemeData(iconColor: z.text, titleTextStyle: TextStyle(fontFamily: 'Manrope', fontSize: 15, fontWeight: FontWeight.w700, color: z.text)),
     dividerTheme: DividerThemeData(color: z.line, space: 1),
   );
 }
@@ -133,19 +205,24 @@ Future<void> confirmSheet(BuildContext context, String title, String text, Strin
 class ZCard extends StatelessWidget {
   final Widget child;
   final EdgeInsets padding;
-  final VoidCallback? onTap;
+  final VoidCallback? onTap, onLongPress;
   final Color? color, border;
-  const ZCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap, this.color, this.border});
+  const ZCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap, this.onLongPress, this.color, this.border});
   @override
   Widget build(BuildContext context) {
     final z = zk(context);
     final box = Container(
       padding: padding,
-      decoration: BoxDecoration(color: color ?? z.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: border ?? z.line)),
+      decoration: BoxDecoration(
+        color: color ?? z.card,
+        borderRadius: BorderRadius.circular(18),
+        border: border != null ? Border.all(color: border!, width: 2) : null,
+        boxShadow: border != null ? [BoxShadow(color: border!.withValues(alpha: .16), blurRadius: 22, offset: const Offset(0, 8)), ...z.sh1] : z.sh1,
+      ),
       child: child,
     );
-    if (onTap == null) return box;
-    return MergeSemantics(child: Material(color: Colors.transparent, child: InkWell(borderRadius: BorderRadius.circular(16), onTap: onTap, child: box)));
+    if (onTap == null && onLongPress == null) return box;
+    return MergeSemantics(child: Material(color: Colors.transparent, child: InkWell(borderRadius: BorderRadius.circular(18), onTap: onTap, onLongPress: onLongPress, child: box)));
   }
 }
 
@@ -196,10 +273,11 @@ class EmptyBox extends StatelessWidget {
   final Widget? action;
   const EmptyBox(this.icon, this.text, {super.key, this.action});
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
-        child: Column(children: [
-          Icon(icon, size: 40, color: zk(context).muted),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ZIcon(icon, size: 40, color: zk(context).muted),
           const Gap(10),
           Text(text, textAlign: TextAlign.center, style: TextStyle(color: zk(context).muted, fontWeight: FontWeight.w600)),
           if (action != null) ...[const Gap(12), action!],
@@ -219,7 +297,7 @@ class InfoLine extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
-      child: Row(children: [Icon(icon, color: fg, size: 20), const SizedBox(width: 10), Expanded(child: Text(text, style: TextStyle(color: fg, fontWeight: FontWeight.w700)))]),
+      child: Row(children: [ZIcon(icon, color: fg, size: 20), const SizedBox(width: 10), Expanded(child: Text(text, style: TextStyle(color: fg, fontWeight: FontWeight.w700)))]),
     );
   }
 }
@@ -234,19 +312,24 @@ class Pill extends StatelessWidget {
   Widget build(BuildContext context) {
     final z = zk(context);
     final (fg, bg) = switch (kind) {
-      'new' => (z.blue, z.blueBg),
-      'work' => (z.amber, z.amberBg),
-      'done' || 'in' => (z.green, z.greenBg),
-      'urgent' => (Colors.white, z.warn),
+      'new' => (z.warn, z.warnBg),
+      'work' || 'in' => (z.green, z.greenBg),
+      'done' => (z.muted, z.soft),
+      'urgent' => (Colors.white, z.urgent),
       'debt' || 'out' => (z.red, z.redBg),
       _ => (z.amber, z.amberBg),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(99)),
+      decoration: BoxDecoration(
+        color: kind == 'urgent' ? null : bg,
+        gradient: kind == 'urgent' ? const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFE0483B), Color(0xFFC02E22)]) : null,
+        borderRadius: BorderRadius.circular(99),
+        boxShadow: kind == 'urgent' ? const [BoxShadow(color: Color(0x4DC02E22), blurRadius: 6, offset: Offset(0, 2))] : null,
+      ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (icon != null) ...[Icon(icon, size: 13, color: fg), const SizedBox(width: 3)],
-        Text(tr(text), style: TextStyle(color: fg, fontWeight: FontWeight.w800, fontSize: 12)),
+        if (icon != null) ...[ZIcon(icon!, size: 14, color: fg), const SizedBox(width: 4)],
+        Text(tr(text), style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 12)),
       ]),
     );
   }
@@ -272,9 +355,10 @@ class ProdImg extends StatelessWidget {
     final box = Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: z.line)),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: z.line)),
       clipBehavior: Clip.antiAlias,
-      child: url.isEmpty ? Icon(Icons.photo_camera_outlined, color: z.muted) : Image.network(url, fit: BoxFit.contain, errorBuilder: (_, _, _) => Icon(Icons.image_not_supported_outlined, color: z.muted)),
+      padding: const EdgeInsets.all(4),
+      child: url.isEmpty ? ZIcon(Icons.photo_camera_outlined, color: z.muted) : Image.network(url, fit: BoxFit.contain, errorBuilder: (_, _, _) => ZIcon(Icons.image_not_supported_outlined, color: z.muted)),
     );
     if (url.isEmpty) return box;
     return GestureDetector(onTap: () => zoom(context, big.isEmpty ? url : big, name), child: box);
@@ -308,7 +392,7 @@ class CallButtons extends StatelessWidget {
     final z = zk(context);
     Widget b(IconData i, Color fg, Color bg, Uri u, String label) => Padding(
           padding: const EdgeInsets.only(left: 6),
-          child: Material(color: bg, shape: const CircleBorder(), child: IconButton(tooltip: label, icon: Icon(i, color: fg, size: 20), onPressed: () => launchUrl(u, mode: LaunchMode.externalApplication))),
+          child: Material(color: bg, shape: const CircleBorder(), child: IconButton(tooltip: label, icon: ZIcon(i, color: fg, size: 20), onPressed: () => launchUrl(u, mode: LaunchMode.externalApplication))),
         );
     return Row(mainAxisSize: MainAxisSize.min, children: [
       b(Icons.call, z.green, z.greenBg, Uri.parse('tel:+996$d'), tr('Позвонить')),
@@ -325,21 +409,69 @@ class Chips<T> extends StatelessWidget {
   final ValueChanged<T> onPick;
   const Chips({super.key, required this.options, required this.value, required this.onPick, this.counts});
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(children: [
-          for (var i = 0; i < options.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                selected: options[i].$1 == value,
-                onSelected: (_) => onPick(options[i].$1),
-                label: Text(tr(options[i].$2) + (counts != null && i < counts!.length ? '  ${counts![i]}' : '')),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
-              ),
+  Widget build(BuildContext context) {
+    final z = zk(context);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+      child: Row(children: [
+        for (var i = 0; i < options.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ZChip(
+              label: tr(options[i].$2),
+              on: options[i].$1 == value,
+              count: counts != null && i < counts!.length ? counts![i] : null,
+              onTap: () => onPick(options[i].$1),
+              z: z,
             ),
-        ]),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Чип-фильтр из макета MVP (.chip / .chip.on)
+class ZChip extends StatelessWidget {
+  final String label;
+  final bool on;
+  final int? count;
+  final VoidCallback onTap;
+  final Zk z;
+  const ZChip({super.key, required this.label, required this.on, required this.onTap, required this.z, this.count});
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: on,
+        child: GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: on ? null : z.card,
+              gradient: on ? z.grad : null,
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(color: on ? Colors.transparent : z.line),
+              boxShadow: on ? z.shGreen : null,
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(label, style: TextStyle(fontSize: 14, fontWeight: on ? FontWeight.w700 : FontWeight.w600, color: on ? Colors.white : z.text)),
+              if (count != null) ...[
+                const SizedBox(width: 6),
+                Container(
+                  constraints: const BoxConstraints(minWidth: 20),
+                  height: 20,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: on ? Colors.white.withValues(alpha: .25) : z.soft, borderRadius: BorderRadius.circular(99)),
+                  child: Text('$count', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: on ? Colors.white : z.muted)),
+                ),
+              ],
+            ]),
+          ),
+        ),
       );
 }
 
@@ -411,7 +543,7 @@ class _LoaderState<T> extends State<Loader<T>> {
   Widget build(BuildContext context) {
     if (data == null && loading) return Padding(padding: const EdgeInsets.all(40), child: Center(child: Muted(tr('Загружаем…'))));
     if (data == null && err != null) {
-      return EmptyBox(Icons.help_outline, '${tr('Не удалось загрузить')}: ${errText(err)}', action: OutlinedButton(onPressed: reload, child: Text(tr('Обновить'))));
+      return Center(child: SingleChildScrollView(child: EmptyBox(Icons.help_outline, '${tr('Не удалось загрузить')}: ${errText(err)}', action: OutlinedButton(onPressed: reload, child: Text(tr('Обновить'))))));
     }
     return widget.build(context, data as T, reload);
   }
@@ -571,6 +703,84 @@ class InvoiceCard extends StatelessWidget {
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(tr('Принял'), style: st(11, c: mut)), Text(tr('Магазин'), style: st(13, w: FontWeight.w800)), Container(height: 1, color: ln, margin: const EdgeInsets.only(top: 14))])),
         ]),
       ]),
+    );
+  }
+}
+
+/// Круглая кнопка в шапке (как .icon-btn в макете): белая, с тонкой обводкой и тенью
+class TopBtn extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final bool dot;
+  const TopBtn(this.icon, {super.key, required this.tooltip, this.onPressed, this.dot = false});
+  @override
+  Widget build(BuildContext context) {
+    final z = zk(context);
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: Tooltip(
+        message: tooltip,
+        child: Material(
+          color: z.card,
+          shape: const CircleBorder(),
+          elevation: 0,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onPressed,
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: z.card, shape: BoxShape.circle, border: Border.all(color: z.line), boxShadow: z.sh1),
+              child: Stack(alignment: Alignment.center, children: [
+                ZIcon(icon, size: 22, color: z.text, semanticLabel: tooltip),
+                if (dot) Positioned(top: 8, right: 9, child: Container(width: 9, height: 9, decoration: BoxDecoration(color: z.red, shape: BoxShape.circle, border: Border.all(color: z.card, width: 2)))),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Поле поиска из макета (.search): серая плашка без рамки
+InputDecoration searchDeco(BuildContext context, String hint) {
+  final z = zk(context);
+  final none = OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none);
+  return InputDecoration(
+    prefixIcon: const ZIcon(Icons.search),
+    hintText: hint,
+    isDense: true,
+    filled: true,
+    fillColor: z.soft,
+    border: none,
+    enabledBorder: none,
+    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: z.green, width: 1.4)),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+  );
+}
+
+/// Плашка-аватар компании в шапке ленты (как .mini-av): зелёный квадрат с буквой или логотип
+class MiniAvatar extends StatelessWidget {
+  final String name, url;
+  const MiniAvatar(this.name, {super.key, this.url = ''});
+  @override
+  Widget build(BuildContext context) {
+    final z = zk(context);
+    return Container(
+      width: 44,
+      height: 44,
+      clipBehavior: Clip.antiAlias,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [z.greenHi, z.greenDark]),
+        boxShadow: z.shGreen,
+      ),
+      child: url.isNotEmpty
+          ? Image.network(url, fit: BoxFit.cover, width: 44, height: 44, errorBuilder: (_, _, _) => Text(initials(name), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)))
+          : Text(initials(name).characters.take(1).toString(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
     );
   }
 }

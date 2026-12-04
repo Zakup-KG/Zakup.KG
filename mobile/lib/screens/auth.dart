@@ -35,7 +35,7 @@ Widget phoneField(TextEditingController c, {String hint = 'Номер телеф
       keyboardType: TextInputType.phone,
       textInputAction: action,
       inputFormatters: [PhoneMask()],
-      decoration: InputDecoration(prefixIcon: const Icon(Icons.phone_outlined), prefixText: '+996 ', hintText: tr(hint)),
+      decoration: InputDecoration(prefixIcon: const ZIcon(Icons.phone_outlined), prefixText: '+996 ', hintText: tr(hint)),
     );
 
 class PasswordField extends StatefulWidget {
@@ -55,9 +55,9 @@ class _PasswordFieldState extends State<PasswordField> {
         obscureText: !show,
         onSubmitted: (_) => widget.onSubmit?.call(),
         decoration: InputDecoration(
-          prefixIcon: const Icon(Icons.lock_outline),
+          prefixIcon: const ZIcon(Icons.lock_outline),
           hintText: tr(widget.hint),
-          suffixIcon: IconButton(tooltip: tr(show ? 'Скрыть пароль' : 'Показать пароль'), icon: Icon(show ? Icons.visibility_off_outlined : Icons.visibility_outlined), onPressed: () => setState(() => show = !show)),
+          suffixIcon: IconButton(tooltip: tr(show ? 'Скрыть пароль' : 'Показать пароль'), icon: ZIcon(show ? Icons.visibility_off_outlined : Icons.visibility_outlined), onPressed: () => setState(() => show = !show)),
         ),
       );
 }
@@ -94,7 +94,7 @@ Future<void> serverSheet(BuildContext context, {bool required = false}) {
           SheetTitle(tr('Адрес сервера')),
           Muted(tr('Компьютер с сервером и телефон должны быть в одной сети Wi‑Fi. Запустите сервер файлом start-phone.bat, он покажет адрес.'), align: TextAlign.center),
           const Gap(12),
-          TextField(controller: c, keyboardType: TextInputType.url, autocorrect: false, decoration: InputDecoration(prefixIcon: const Icon(Icons.dns_outlined), hintText: tr('Например: 192.168.1.10:8090'))),
+          TextField(controller: c, keyboardType: TextInputType.url, autocorrect: false, decoration: InputDecoration(prefixIcon: const ZIcon(Icons.dns_outlined), hintText: tr('Например: 192.168.1.10:8090'))),
           if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: TextStyle(color: zk(s).red, fontWeight: FontWeight.w700))),
           const Gap(12),
           FilledButton(
@@ -200,7 +200,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   Center(
                     child: TextButton.icon(
                       onPressed: () async { await serverSheet(context); if (mounted) setState(() {}); },
-                      icon: Icon(Icons.dns_outlined, size: 18, color: z.muted),
+                      icon: ZIcon(Icons.dns_outlined, size: 18, color: z.muted),
                       label: Text('${tr('Сервер')}: ${serverURL().isEmpty ? '—' : serverURL()}', style: TextStyle(color: z.muted)),
                     ),
                   ),
@@ -284,7 +284,7 @@ class DocView extends StatelessWidget {
       Muted('${tr('Версия')} ${d!['version']} ${tr('от')} ${dmy(d!['published_at'])}'),
       if (file.isNotEmpty) ...[
         const Gap(10),
-        OutlinedButton.icon(onPressed: () => launchUrl(Uri.parse(fileURL(d, file)), mode: LaunchMode.externalApplication), icon: const Icon(Icons.picture_as_pdf_outlined), label: Text(tr('Открыть файл документа'))),
+        OutlinedButton.icon(onPressed: () => launchUrl(Uri.parse(fileURL(d, file)), mode: LaunchMode.externalApplication), icon: const ZIcon(Icons.picture_as_pdf_outlined), label: Text(tr('Открыть файл документа'))),
       ],
       if (body.isNotEmpty) ...[const Gap(12), SelectableText(body, style: const TextStyle(height: 1.45))],
     ]);
@@ -353,7 +353,7 @@ class DocsScreen extends StatelessWidget {
                   ListTile(
                     title: Text(tr(x.$2), style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(d[x.$1] == null ? tr('нет') : '${tr('версия')} ${d[x.$1]!['version']}'),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const ZIcon(Icons.chevron_right),
                     onTap: () => Navigator.push(c, MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(title: Text(tr(x.$2))), body: ListView(padding: const EdgeInsets.all(16), children: [DocView(d[x.$1])])))),
                   ),
               ]),
@@ -444,7 +444,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(tr('Регистрация')),
-        leading: complete && widget.complete ? IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => app.logout()) : null,
+        leading: complete && widget.complete ? IconButton(icon: const ZIcon(Icons.arrow_back), onPressed: () => app.logout()) : null,
       ),
       body: ListView(padding: const EdgeInsets.all(20), children: [
         Text(tr(complete ? 'Осталось указать данные компании' : 'Добро пожаловать в B2B платформу!'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
@@ -458,11 +458,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
           const Gap(14),
         ],
-        TextField(controller: name, decoration: InputDecoration(prefixIcon: const Icon(Icons.storefront_outlined), hintText: tr(shop ? 'Название магазина' : 'Название поставщика'))),
+        TextField(controller: name, decoration: InputDecoration(prefixIcon: const ZIcon(Icons.storefront_outlined), hintText: tr(shop ? 'Название магазина' : 'Название поставщика'))),
         const Gap(10),
-        TextField(controller: inn, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(14)], decoration: InputDecoration(prefixIcon: const Icon(Icons.badge_outlined), hintText: tr('ИНН / ПИН (14 цифр)'))),
+        TextField(controller: inn, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(14)], decoration: InputDecoration(prefixIcon: const ZIcon(Icons.badge_outlined), hintText: tr('ИНН / ПИН (14 цифр)'))),
         const Gap(10),
-        TextField(controller: addr, decoration: InputDecoration(prefixIcon: const Icon(Icons.place_outlined), hintText: tr(shop ? 'Адрес магазина / доставки' : 'Адрес склада'))),
+        TextField(controller: addr, decoration: InputDecoration(prefixIcon: const ZIcon(Icons.place_outlined), hintText: tr(shop ? 'Адрес магазина / доставки' : 'Адрес склада'))),
         if (!complete) ...[
           const Gap(10),
           phoneField(phone),

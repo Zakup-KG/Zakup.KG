@@ -91,7 +91,7 @@ class _HomeShellState extends State<HomeShell> {
             destinations: [
               for (final t in tabs)
                 NavigationDestination(
-                  icon: Badge(isLabelVisible: (t.badge?.call() ?? 0) > 0, label: Text('${t.badge?.call() ?? 0}'), backgroundColor: t.key == 'cart' ? zk(context).green : null, child: Icon(t.icon)),
+                  icon: Badge(isLabelVisible: (t.badge?.call() ?? 0) > 0, label: Text('${t.badge?.call() ?? 0}'), backgroundColor: t.key == 'cart' ? zk(context).green : zk(context).red, child: ZIcon(t.icon)),
                   label: tr(t.label),
                 ),
             ],
@@ -106,10 +106,11 @@ class BellButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: app,
-        builder: (c, _) => IconButton(
+        builder: (c, _) => TopBtn(
+          Icons.notifications_none,
           tooltip: tr('Уведомления'),
+          dot: app.unread > 0,
           onPressed: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
-          icon: Badge(isLabelVisible: app.unread > 0, smallSize: 9, child: const Icon(Icons.notifications_none)),
         ),
       );
 }
