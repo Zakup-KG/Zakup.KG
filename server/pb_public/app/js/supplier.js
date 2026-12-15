@@ -190,7 +190,7 @@ async function renderProducts(keep) {
     pList.forEach(p => { S.prod[p.id] = p; });
     box.className = 'plist' + (view.products === 'grid' ? ' grid' : '');
     box.innerHTML = pList.length ? pList.map(p => {
-      const st = p.hidden ? '<span class="pill out">Скрыт модератором</span>' : (p.photos || []).length < 2 ? '<span class="pill work">Добавьте фото</span>' : p.in_stock ? '<span class="pill in">В наличии</span>' : '<span class="pill out">Нет в наличии</span>';
+      const st = p.hidden ? '<span class="pill out">Скрыт модератором</span>' : !(p.photos || []).length ? '<span class="pill work">Добавьте фото</span>' : p.in_stock ? '<span class="pill in">В наличии</span>' : '<span class="pill out">Нет в наличии</span>';
       const price = '<span class="p-price">' + fmt(p.price) + ' с <small>/ ' + TYPE[p.pack_type].unit + '</small></span>';
       const img = zimg(prodPhoto(p), prodPhoto(p, '600x0'), nameVol(p));
       return view.products === 'grid'
@@ -225,7 +225,6 @@ function openEditor(id) {
   $('#ed-vol').value = p && p.volume ? String(p.volume).replace('.', ',') : '';
   $('#ed-desc').value = p ? p.description || '' : ''; $('#ed-desc-box').open = !!(p && p.description);
   $('#ed-pack').value = p && TYPE[p.pack_type].packL ? p.pack_qty || '' : ''; $('#ed-price').value = p ? p.price : '';
-  $('#ed-old').value = p && p.old_price ? p.old_price : '';
   $('#ed-hidden').hidden = !(p && p.hidden);
   $('#ed-hidden').innerHTML = p && p.hidden ? '<svg class="ic"><use href="#i-lock"/></svg><span>Товар скрыт модератором Zakup.KG' + (p.hidden_reason ? ': ' + esc(p.hidden_reason) : '') + '. Исправьте карточку и напишите в поддержку.</span>' : '';
   $('#ed-err').hidden = true; $('#ed-save').textContent = p ? 'Сохранить изменения' : 'Сохранить товар';
@@ -237,7 +236,7 @@ function renderEditor() {
   $('#ed-photos').innerHTML = ed.photos.map((ph, i) => '<div class="ph"><img alt="" src="' + esc(ph.url) + '" data-zoom="' + esc(ph.big || ph.url) + '" data-zname="' + esc($('#ed-name').value) + '">' + (i === 0 ? '<span class="ph-main">Главное</span>' : '') +
     '<button type="button" class="ph-del" data-phdel="' + i + '" aria-label="Удалить фото">×</button></div>').join('') +
     (n < 5 ? '<label class="ph-add" for="ph-input"><svg class="ic"><use href="#i-camera"/></svg>' + (n ? 'Ещё фото' : 'Добавить') + '</label>' : '');
-  const c = $('#ph-count'); c.textContent = n < 2 ? 'Нужно минимум 2 фото' : n + ' из 5'; c.className = 'ph-count ' + (n < 2 ? 'bad' : 'ok');
+  const c = $('#ph-count'); c.textContent = n < 1 ? 'Нужно минимум 1 фото' : n + ' из 5'; c.className = 'ph-count ' + (n < 1 ? 'bad' : 'ok');
   $('#ed-cats').innerHTML = S.cats.map(k => '<button type="button" class="chip sm' + (k.id === ed.cat ? ' on' : '') + '" data-ecat="' + k.id + '">' + esc(k.name) + '</button>').join('');
   $$('#ed-type button').forEach(b => { const on = b.dataset.t === ed.type; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   $$('#ed-unit button').forEach(b => b.classList.toggle('on', b.dataset.u === ed.unit));
@@ -259,27 +258,26 @@ $('#ed-type').addEventListener('click', e => { const b = e.target.closest('[data
 $('#ed-unit').addEventListener('click', e => { const b = e.target.closest('[data-u]'); if (b) { ed.unit = b.dataset.u; renderEditor(); } });
 $('#ed-ret').addEventListener('click', () => { ed.ret = !ed.ret; renderEditor(); });
 $('#ed-avail').addEventListener('click', () => { ed.avail = !ed.avail; renderEditor(); });
-$$('#ed-price, #ed-pack, #ed-old').forEach(i => i.addEventListener('input', () => { i.value = i.value.replace(/\D/g, '').slice(0, 7); }));
+$$('#ed-price, #ed-pack').forEach(i => i.addEventListener('input', () => { i.value = i.value.replace(/\D/g, '').slice(0, 7); }));
 $('#ed-code').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 13); });
 $('#ed-vol').addEventListener('input', e => { e.target.value = e.target.value.replace(/[^\d.,]/g, '').slice(0, 7); });
 $('#ed-form').addEventListener('submit', async e => {
   e.preventDefault();
   const name = $('#ed-name').value.trim(), code = $('#ed-code').value.trim();
-  const volN = parseFloat($('#ed-vol').value.replace(',', '.')), price = parseInt($('#ed-price').value, 10), old = parseInt($('#ed-old').value, 10) || 0;
+  const volN = parseFloat($('#ed-vol').value.replace(',', '.')), price = parseInt($('#ed-price').value, 10);
   const T = TYPE[ed.type], pack = T.packL ? parseInt($('#ed-pack').value, 10) : 1, errs = [];
-  if (ed.photos.length < 2) errs.push('добавьте минимум 2 фото');
+  if (!ed.photos.length) errs.push('добавьте минимум 1 фото');
   if (!name) errs.push('укажите наименование');
   if (code && code.length !== 13) errs.push('штрихкод EAN-13 — 13 цифр');
   if (!ed.cat) errs.push('выберите категорию');
   if (T.packL && !(pack > 0)) errs.push('укажите кол-во в упаковке');
   if (!(volN > 0)) errs.push('укажите объём или вес');
   if (!(price > 0)) errs.push('укажите цену');
-  if (old && old <= price) errs.push('старая цена должна быть больше новой');
   const er = $('#ed-err');
   if (errs.length) { er.textContent = 'Чтобы сохранить: ' + errs.join(', ') + '.'; er.hidden = false; er.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   er.hidden = true;
   const fd = new FormData();
-  const data = { name, barcode: code, category: ed.cat, volume: volN, volume_unit: ed.unit, pack_type: ed.type, pack_qty: pack, price, old_price: old, in_stock: ed.avail, returnable: ed.ret, description: $('#ed-desc').value.trim() };
+  const data = { name, barcode: code, category: ed.cat, volume: volN, volume_unit: ed.unit, pack_type: ed.type, pack_qty: pack, price, in_stock: ed.avail, returnable: ed.ret, description: $('#ed-desc').value.trim() };
   Object.entries(data).forEach(([k, v]) => fd.append(k, v));
   const btn = $('#ed-save'); btn.disabled = true;
   const ok = await act(async () => {

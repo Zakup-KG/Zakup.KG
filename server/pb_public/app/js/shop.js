@@ -247,7 +247,7 @@ $('#cart-send').addEventListener('click', async () => {
 });
 
 // ---------- Заказы магазина ----------
-const SO_F = [['sent', 'Отправлен запрос', "status = 'new'"], ['acc', 'Принят / Отказ', "(status = 'in_work' || status = 'rejected')"], ['done', 'Доставлено', "status = 'delivered'"]];
+const SO_F = [['sent', 'Запросы', "status = 'new'"], ['acc', 'Принят / Отказ', "(status = 'in_work' || status = 'rejected')"], ['done', 'Доставлено', "status = 'delivered'"]];
 let soFilter = 'acc', soPage = 1;
 // Линия статусов: путь заказа от отправки до доставки (или отказа)
 function lineup(o) {
