@@ -65,7 +65,7 @@ POST /api/collections/users/auth-with-password
 - `companies.type`: `shop`, `supplier`; `companies.status`: `pending`, `active`, `blocked`;
 - `orders.status`: `new`, `in_work`, `delivered`, `rejected`; `orders.payment`: `now`, `defer`;
 - `products.pack_type`: `piece`, `box`, `block`, `kg`; `volume_unit`: `ml`, `l`, `g`, `kg`, `pcs`;
-- `notifications.kind`: `new_order`, `accepted`, `rejected`, `delivered`, `payment`, `new_product`, `broadcast`;
+- `notifications.kind`: `new_order`, `accepted`, `rejected`, `delivered`, `payment`, `new_product`, `broadcast`, `assigned` (доставщику: заказ назначен, передан другому или отменён);
 - `settings.key`: `accept_orders`, `urgent_orders`, `qr_delivery`.
 
 ## Сценарии
