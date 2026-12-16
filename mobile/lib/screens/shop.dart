@@ -296,7 +296,8 @@ class _ItemScreenState extends State<ItemScreen> {
     final p = app.prod[widget.id] ?? {};
     final z = zk(context), t = typeOf(p);
     if (!app.flag('urgent_orders')) urgent = false;
-    qc.text = '$q';
+    // Текст поля меняем только когда число изменилось кнопками: иначе курсор прыгает в конец при каждом вводе
+    if (int.tryParse(qc.text) != q) qc.text = '$q';
     final photos = strList(p['photos']);
     final catName = '${app.cats.firstWhere((c) => c['id'] == p['category'], orElse: () => {})['name'] ?? ''}';
     return Scaffold(

@@ -116,7 +116,7 @@ $('#inv-list').addEventListener('click', async e => {
 });
 
 // ---------- Уведомления ----------
-const N_IC = { new_order: 'i-doc', accepted: 'i-check', rejected: 'i-x', delivered: 'i-truck', payment: 'i-wallet', new_product: 'i-spark', broadcast: 'i-bell' };
+const N_IC = { new_order: 'i-doc', accepted: 'i-check', rejected: 'i-x', delivered: 'i-truck', assigned: 'i-truck', payment: 'i-wallet', new_product: 'i-spark', broadcast: 'i-bell' };
 let notifs = [];
 export async function refreshUnread() {
   try { S.unread = (await pb.collection('notifications').getList(1, 1, { filter: 'read = false', fields: 'id' })).totalItems; } catch (ex) { /* не главное */ }

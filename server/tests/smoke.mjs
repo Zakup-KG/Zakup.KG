@@ -112,7 +112,7 @@ console.log("Заказ");
 const orderId = ("o" + run + Math.random().toString(36).slice(2) + "000000000000000").slice(0, 15);
 const batch = await api("POST", "/api/batch", {
   requests: [
-    { method: "POST", url: "/api/collections/orders/records", body: { id: orderId, shop: shop.company.id, supplier: sup.company.id, total: 1, status: "delivered" } },
+    { method: "POST", url: "/api/collections/orders/records", body: { id: orderId, shop: shop.company.id, supplier: sup.company.id, total: 1, status: "delivered", payment: "defer" } },
     { method: "POST", url: "/api/collections/order_items/records", body: { order: orderId, product: milk.data.id, qty: 2, price: 1 } },
     { method: "POST", url: "/api/collections/order_items/records", body: { order: orderId, product: kefir.data.id, qty: 10 } },
   ],
@@ -146,7 +146,10 @@ ok(notes.data.items.some((n) => n.kind === "accepted"), "магазин полу
 const supNotes = await list("notifications", sup.token);
 ok(supNotes.data.items.some((n) => n.kind === "new_order"), "поставщик получил уведомление о новом заказе");
 const courierNotes = await list("notifications", courierToken);
-ok(courierNotes.data.items.length === 0, "доставщик не видит уведомления компании");
+ok(courierNotes.data.items.length === 1 && courierNotes.data.items[0].kind === "assigned" && courierNotes.data.items[0].text.indexOf("Вам назначен заказ") === 0,
+  "доставщик получил уведомление о назначении и не видит уведомления компании", courierNotes.data.items);
+const supSeesCourierNote = (await list("notifications", sup.token)).data.items.some((n) => n.kind === "assigned");
+ok(!supSeesCourierNote, "уведомление доставщика не видно поставщику");
 
 const courierOrders = await list("orders", courierToken);
 ok(courierOrders.data.items.length === 1, "доставщик видит назначенный ему заказ");
@@ -167,6 +170,48 @@ ok(shopDaily.data.items.length === 0, "магазин не видит отчёт
 await update("orders", orderId, { paid: true }, sup.token);
 const debts2 = await list("debts", shop.token);
 ok(debts2.data.items.length === 0, "после оплаты долга нет");
+
+console.log("Оплата при доставке и служебные поля");
+async function placeOrder(payment) {
+  const id = ("p" + run + Math.random().toString(36).slice(2) + "000000000000000").slice(0, 15);
+  const r = await api("POST", "/api/batch", { requests: [
+    { method: "POST", url: "/api/collections/orders/records", body: { id, shop: shop.company.id, supplier: sup.company.id, payment } },
+    { method: "POST", url: "/api/collections/order_items/records", body: { order: id, product: kefir.data.id, qty: 2 } },
+  ] }, shop.token);
+  return r.status === 200 ? id : null;
+}
+const acceptBy = (id, courierId) => update("orders", id, { status: "in_work", courier: courierId, delivery_date: "2026-12-03 06:00:00.000Z" }, sup.token);
+
+const nowId = await placeOrder("now");
+await acceptBy(nowId, courier.data.id);
+const nowDone = await update("orders", nowId, { status: "delivered" }, courierToken);
+ok(nowDone.status === 200 && nowDone.data.paid === true && !!nowDone.data.paid_at, "заказ «сразу» после доставки сам отмечен оплаченным", nowDone.data);
+const lateDefer = await update("orders", nowId, { payment: "defer" }, courierToken);
+ok(lateDefer.status >= 400, "отсрочку после доставки не поставить");
+const lateDate = await update("orders", nowId, { delivery_date: "2026-12-09 06:00:00.000Z" }, sup.token);
+ok(lateDate.status >= 400, "дату поставки у доставленного заказа не поменять");
+const lateComment = await update("orders", nowId, { reject_comment: "задним числом" }, sup.token);
+ok(lateComment.status >= 400, "причину отказа без отказа не написать");
+
+const deferId = await placeOrder("defer");
+await acceptBy(deferId, courier.data.id);
+const deferDone = await update("orders", deferId, { status: "delivered" }, courierToken);
+ok(deferDone.status === 200 && deferDone.data.paid === false, "заказ в отсрочку после доставки становится долгом", deferDone.data);
+const courierDebt = await update("orders", deferId, { paid: true }, courierToken);
+ok(courierDebt.status === 200 && courierDebt.data.paid === true, "доставщик отметил погашение долга", courierDebt.data);
+ok((await list("notifications", sup.token)).data.items.some((n) => n.text.indexOf("Доставщик Азамат: долг по заказу") === 0), "поставщик узнал, что долг погасил доставщик");
+
+const courier2Phone = phone("16");
+const courier2 = await create("users", { phone: courier2Phone, name: "Бакыт", role: "courier", password: "pass12345", passwordConfirm: "pass12345" }, sup.token);
+const moveId = await placeOrder("now");
+await acceptBy(moveId, courier.data.id);
+const moved = await update("orders", moveId, { courier: courier2.data.id }, sup.token);
+ok(moved.status === 200 && moved.data.courier_name === "Бакыт", "поставщик передал заказ другому доставщику", moved.data);
+const fakeName = await update("orders", moveId, { courier_name: "Чужое имя", accepted_at: "2020-01-01 00:00:00.000Z" }, sup.token);
+ok(fakeName.status === 200 && fakeName.data.courier_name === "Бакыт" && fakeName.data.accepted_at === moved.data.accepted_at, "имя доставщика и даты из запроса не принимаются", fakeName.data);
+ok((await list("notifications", courierToken)).data.items.some((n) => n.text.indexOf("передан другому доставщику") !== -1), "прежний доставщик узнал, что заказ снят с него");
+const courier2Token = await login("users", courier2Phone, "pass12345");
+ok((await list("notifications", courier2Token)).data.items.some((n) => n.kind === "assigned" && n.order === moveId), "новый доставщик получил уведомление о назначении");
 
 console.log("Удаление доставщика");
 const del = await api("DELETE", `/api/collections/users/records/${courier.data.id}`, null, sup.token);

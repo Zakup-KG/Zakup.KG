@@ -67,6 +67,17 @@ onRecordUpdateRequest((e) => {
 
   const from = old.getString("status");
   const to = r.getString("status");
+  const changed = (f) => String(r.get(f)) !== String(old.get(f));
+
+  // Эти поля ставит только сервер (ниже): значения из запроса не принимаются.
+  for (const f of ["courier_name", "accepted_at", "delivered_at", "paid_at"]) r.set(f, old.get(f));
+  // Дата поставки — только при принятии заказа или у заказа в работе; причина отказа — только при отказе.
+  if (changed("delivery_date") && to !== "in_work") {
+    throw new BadRequestError("Дату поставки можно указать только при принятии заказа или у заказа в работе.");
+  }
+  if ((changed("reject_reason") || changed("reject_comment")) && !(to === "rejected" && from !== "rejected")) {
+    throw new BadRequestError("Причину отказа можно указать только при отказе.");
+  }
 
   // Оплата при доставке отмечает доставщик: заказ «сразу» — оплачен, либо по просьбе магазина — в отсрочку.
   // Заказ в отсрочку после доставки — долг; погашение отмечает поставщик.
@@ -145,6 +156,22 @@ onRecordUpdateRequest((e) => {
       z.notify(e.app, { company: supplierId, kind: "delivered", text: "Заказ № " + num + " доставлен" + how, from_company: shopId, order: r.id });
     }
   }
+  // Доставщику: заказ назначен, снят с него или отменён. Уведомление видит только он.
+  const courierNow = r.getString("courier"), courierWas = old.getString("courier");
+  const toCourier = (courierId, text) => z.notify(e.app, { company: supplierId, user: courierId, kind: "assigned", text: text, from_company: shopId, order: r.id });
+  if (to === "in_work" && courierNow && (courierNow !== courierWas || from !== "in_work")) {
+    let shopName = "";
+    try { shopName = e.app.findRecordById("companies", shopId).getString("name"); } catch (_) {}
+    const day = z.dayMonth(r.getString("delivery_date"));
+    toCourier(courierNow, "Вам назначен заказ № " + num + (shopName ? ": " + shopName : "") + (day ? ", поставка " + day : ""));
+  }
+  if (from === "in_work" && courierWas && courierWas !== courierNow) {
+    toCourier(courierWas, "Заказ № " + num + " передан другому доставщику");
+  }
+  if (from === "in_work" && to === "rejected" && courierWas && courierWas === courierNow) {
+    toCourier(courierWas, "Заказ № " + num + " отменён" + (r.getString("reject_comment") ? ": " + r.getString("reject_comment") : ""));
+  }
+
   if (r.getBool("paid") && !old.getBool("paid") && from === "delivered") {
     z.notify(e.app, { company: shopId, kind: "payment", text: "Долг по заказу № " + num + " погашен", from_company: supplierId, order: r.id });
     if (isCourier) z.notify(e.app, { company: supplierId, kind: "payment", text: "Доставщик " + e.auth.getString("name") + ": долг по заказу № " + num + " погашен", from_company: shopId, order: r.id });
