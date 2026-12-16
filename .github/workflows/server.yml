@@ -1,0 +1,53 @@
+# Проверка сервера Zakup.KG (папка server/): чистая база, миграции и хуки из репозитория, tests/smoke.mjs.
+# Запускается при изменениях в server/ и вручную (Actions → «Сервер Zakup.KG» → Run workflow).
+name: Сервер Zakup.KG
+
+on:
+  push:
+    paths:
+      - 'server/**'
+      - '.github/workflows/server.yml'
+  pull_request:
+    paths:
+      - 'server/**'
+      - '.github/workflows/server.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Рабочая версия — 0.43.0, но на GitHub последняя выложенная 0.40.6: тест проверяется на ней.
+  PB_VERSION: '0.40.6'
+
+jobs:
+  smoke:
+    name: Smoke-тест
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Скачать PocketBase
+        run: |
+          curl -sSL -o pb.zip "https://github.com/pocketbase/pocketbase/releases/download/v${PB_VERSION}/pocketbase_${PB_VERSION}_linux_amd64.zip"
+          unzip -q pb.zip pocketbase -d "$RUNNER_TEMP/pb"
+      - name: Запустить сервер
+        run: |
+          PB="$RUNNER_TEMP/pb/pocketbase"
+          "$PB" serve --dir "$RUNNER_TEMP/pb_data" --migrationsDir server/pb_migrations --hooksDir server/pb_hooks \
+            --publicDir server/pb_public --http 127.0.0.1:8090 > "$RUNNER_TEMP/pb.log" 2>&1 &
+          for i in $(seq 60); do curl -sf http://127.0.0.1:8090/api/health > /dev/null && break; sleep 0.5; done
+          curl -sf http://127.0.0.1:8090/api/health > /dev/null
+          "$PB" superuser upsert su@example.com supass12345 --dir "$RUNNER_TEMP/pb_data"
+      - name: Smoke-тест
+        working-directory: server
+        env:
+          PB_SU_EMAIL: su@example.com
+          PB_SU_PASSWORD: supass12345
+        run: node tests/smoke.mjs
+      - name: Журнал сервера
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP/pb.log"

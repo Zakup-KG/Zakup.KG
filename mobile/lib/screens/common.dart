@@ -304,7 +304,7 @@ class _SupportScreenState extends State<SupportScreen> {
 }
 
 // ---------- Уведомления ----------
-const N_IC = {'new_order': Icons.receipt_long_outlined, 'accepted': Icons.check, 'rejected': Icons.close, 'delivered': Icons.local_shipping_outlined, 'payment': Icons.account_balance_wallet_outlined, 'new_product': Icons.auto_awesome_outlined, 'broadcast': Icons.notifications_none};
+const N_IC = {'new_order': Icons.receipt_long_outlined, 'accepted': Icons.check, 'rejected': Icons.close, 'delivered': Icons.local_shipping_outlined, 'assigned': Icons.local_shipping_outlined, 'payment': Icons.account_balance_wallet_outlined, 'new_product': Icons.auto_awesome_outlined, 'broadcast': Icons.notifications_none};
 
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});

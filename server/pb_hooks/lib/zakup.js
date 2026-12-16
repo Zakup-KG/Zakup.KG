@@ -47,6 +47,16 @@ function orderNumberText(n) {
   return s.length >= 4 ? s : "0000".slice(s.length) + s;
 }
 
+// Дата из базы («2026-12-16 06:00:00.000Z») как «16.12» по времени Бишкека (UTC+6).
+function dayMonth(s) {
+  if (!s) return "";
+  const d = new Date(String(s).replace(" ", "T"));
+  if (isNaN(d.getTime())) return "";
+  d.setTime(d.getTime() + 6 * 3600e3);
+  const p = (n) => (n < 10 ? "0" : "") + n;
+  return p(d.getUTCDate()) + "." + p(d.getUTCMonth() + 1);
+}
+
 function nextOrderNumber(app) {
   const last = app.findRecordsByFilter("orders", "number > 0", "-number", 1, 0);
   return last.length ? last[0].getInt("number") + 1 : 1;
@@ -186,6 +196,7 @@ module.exports = {
   requireActiveAdmin,
   setting,
   orderNumberText,
+  dayMonth,
   nextOrderNumber,
   round2,
   recalcOrderTotal,
