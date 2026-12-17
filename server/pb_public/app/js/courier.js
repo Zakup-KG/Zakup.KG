@@ -1,7 +1,7 @@
 // Доставщик: только назначенные ему заказы и отметка «Доставлен».
 import { pb, S, R, $, esc, fmt, toast, push, nav, renderNav, act, confirmSheet, errText,
   items, orderNo, dm, dmy, hm, dayDiff, dayWord, shopOf, pillOf, ORDER_EXPAND, emptyBox, errorBox, posWord, callBtns } from './core.js';
-import { itemRows, invoiceBlock, prepareInv, payBlock, DEFER_TERMS, dueISO, dueText } from './common.js';
+import { itemRows, invoiceBlock, prepareInv, payBlock, deferTerms, deferDays, dueISO, dueText } from './common.js';
 
 let coFilter = 'work', cOrder = null;
 // Долги — доставленные в отсрочку и ещё не погашенные: доставщик может отметить погашение, когда забирает деньги
@@ -62,7 +62,7 @@ $('#cd-bar').addEventListener('click', e => {
   }
   const b = e.target.closest('[data-done]'); if (!b) return;
   const o = cOrder, defer = b.dataset.done === 'defer', ask = defer && o.payment !== 'defer';
-  const text = esc(shopOf(o).name || '') + ', ' + fmt(o.total) + ' с. ' + (defer ? (ask ? 'Магазин просит отсрочку. ' : '') + DEFER_TERMS : 'Деньги получены при доставке.');
+  const text = esc(shopOf(o).name || '') + ', ' + fmt(o.total) + ' с. ' + (defer ? (ask ? 'Магазин просит отсрочку. ' : '') + deferTerms(deferDays(o)) : 'Деньги получены при доставке.');
   confirmSheet('Заказ № ' + orderNo(o.number) + (defer ? ' доставлен в отсрочку?' : ' доставлен и оплачен?'), text, defer ? 'Да, в отсрочку' : 'Да, оплачено', '', async () => {
     const data = defer ? { status: 'delivered', payment: 'defer' } : { status: 'delivered', paid: true };
     const ok = await act(() => pb.collection('orders').update(o.id, data), 'Заказ № ' + orderNo(o.number) + (defer ? ' доставлен в отсрочку' : ' доставлен и оплачен'));

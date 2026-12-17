@@ -309,12 +309,12 @@ $('#ed-del').addEventListener('click', () => {
 // затем по одному названию. Найденным меняем цену, старую цену и наличие; ненайденные добавляем.
 // Новые товары сохраняются скрытыми: магазины увидят их, когда поставщик добавит фото и включит «В наличии».
 // Товару без фото наличие из файла не включаем: без фото товар магазинам не показывается.
-const IMP_COLS = ['Название', 'Штрихкод', 'Объём', 'Ед. объёма', 'Фасовка', 'Кол-во в упаковке', 'Цена', 'Старая цена', 'Категория', 'В наличии'];
+const IMP_COLS = ['Название', 'Штрихкод', 'Объём', 'Ед. объёма', 'Фасовка', 'Кол-во в упаковке', 'Цена', 'Категория', 'В наличии'];
 const IMP_HEAD = {
   name: ['название', 'наименование', 'наименование товара', 'товар', 'номенклатура'], code: ['штрихкод', 'штрих-код', 'штрих код', 'barcode', 'ean'],
   vol: ['объем', 'вес', 'объем/вес'], unit: ['ед. объема', 'ед объема', 'ед.', 'ед', 'ед. изм.', 'единица'], type: ['фасовка', 'тип упаковки'],
   pack: ['кол-во в упаковке', 'кол-во в коробке', 'кол-во в блоке', 'в упаковке'], price: ['цена', 'цена за единицу', 'price'],
-  old: ['старая цена'], cat: ['категория', 'группа'], avail: ['в наличии', 'наличие']
+  cat: ['категория', 'группа'], avail: ['в наличии', 'наличие']
 };
 const UNIT_IN = { 'мл': 'ml', 'л': 'l', 'г': 'g', 'гр': 'g', 'кг': 'kg', 'шт': 'pcs' };
 const PACK_IN = { 'коробка': 'box', 'кор': 'box', 'блок': 'block', 'бл': 'block', 'весовой': 'kg', 'кг': 'kg', 'штучный': 'piece', 'шт': 'piece', 'штука': 'piece' };
@@ -339,7 +339,7 @@ $('#p-import').addEventListener('click', () => {
     try {
       const [, list] = await Promise.all([loadScript('vendor/xlsx.full.min.js'), myProducts()]), X = window.XLSX, wb = X.utils.book_new();
       const ws = X.utils.aoa_to_sheet([IMP_COLS].concat(list.map(p => [p.name, p.barcode || '', p.volume || '', VOL_U[p.volume_unit] || '', TYPE[p.pack_type].name.toLowerCase(),
-        TYPE[p.pack_type].packL ? p.pack_qty || '' : '', p.price, p.old_price || '', catName(p.category), p.in_stock ? 'да' : 'нет'])));
+        TYPE[p.pack_type].packL ? p.pack_qty || '' : '', p.price, catName(p.category), p.in_stock ? 'да' : 'нет'])));
       ws['!cols'] = [40, 16, 8, 10, 10, 10, 10, 12, 18, 10].map(w => ({ wch: w }));
       X.utils.book_append_sheet(wb, ws, 'Прайс');
       X.writeFile(wb, 'Zakup-price-' + todayISO() + '.xlsx'); toast('Шаблон скачан');
@@ -379,9 +379,8 @@ function importRows(rows, list) {
   rows.slice(hi + 1, hi + 1 + 5000).forEach((r, i) => {
     const g = k => col[k] == null ? '' : r[col[k]], line = hi + i + 2;
     const name = String(g('name')).replace(/\s+/g, ' ').trim().slice(0, 200); if (!name) return;
-    const price = Math.round(impNum(g('price'))), oldRaw = impNum(g('old')), old = oldRaw > 0 ? Math.round(oldRaw) : 0;
+    const price = Math.round(impNum(g('price')));
     if (!(price > 0)) { bad.push({ line, name, why: 'нет цены' }); return; }
-    if (old && old <= price) { bad.push({ line, name, why: 'старая цена должна быть больше новой' }); return; }
     const code = String(g('code')).replace(/\.0+$/, '').replace(/\D/g, ''), av = impNorm(g('avail'));
     const avail = col.avail == null || !av ? null : !/^(нет|no|false|0|-|н)$/.test(av) && !(impNum(av) <= 0);
     const unit = UNIT_IN[impNorm(g('unit')).replace(/\.$/, '')] || '', vol = impNum(g('vol')) > 0 ? impNum(g('vol')) : 0;
@@ -390,8 +389,8 @@ function importRows(rows, list) {
     if (p) {
       if (seen[p.id]) { bad.push({ line, name, why: 'повтор строки ' + seen[p.id] }); return; }
       seen[p.id] = line;
-      const u = { p, price, avail: avail == null || (p.photos || []).length < 2 ? p.in_stock : avail, old: col.old != null ? old : (p.old_price > price ? p.old_price : 0) };
-      if (u.price !== p.price || u.avail !== p.in_stock || u.old !== (p.old_price || 0)) upd.push(u); else same++;
+      const u = { p, price, avail: avail == null || (p.photos || []).length < 2 ? p.in_stock : avail };
+      if (u.price !== p.price || u.avail !== p.in_stock) upd.push(u); else same++;
       return;
     }
     if (nm.length > 1) { bad.push({ line, name, why: 'таких товаров несколько, укажите штрихкод или объём' }); return; }
@@ -400,7 +399,7 @@ function importRows(rows, list) {
     const type = PACK_IN[impNorm(g('type')).replace(/\.$/, '')] || 'piece', pack = Math.round(impNum(g('pack')));
     if (TYPE[type].packL && !(pack > 0)) { bad.push({ line, name, why: 'укажите кол-во в упаковке' }); return; }
     seenNew[k] = line;
-    add.push({ name, code: code.length >= 8 && code.length <= 14 ? code : '', price, old, type, pack: TYPE[type].packL ? pack : 1, vol, unit: unit || (vol ? 'l' : ''), cat: catOf(g('cat')), catText: String(g('cat')).trim() });
+    add.push({ name, code: code.length >= 8 && code.length <= 14 ? code : '', price, type, pack: TYPE[type].packL ? pack : 1, vol, unit: unit || (vol ? 'l' : ''), cat: catOf(g('cat')), catText: String(g('cat')).trim() });
   });
   imp = { upd, add, bad, same, off: new Set(), cat: '' };
   renderImport();
@@ -436,11 +435,11 @@ async function saveImport(needCat) {
   const { upd, add, off } = imp;
   if (needCat && !imp.cat) { toast('Выберите категорию для новых товаров без категории', true); return; }
   const ops = [];
-  upd.forEach((u, i) => { if (!off.has('u' + i)) ops.push(b => b.collection('products').update(u.p.id, { price: u.price, old_price: u.old, in_stock: u.avail })); });
+  upd.forEach((u, i) => { if (!off.has('u' + i)) ops.push(b => b.collection('products').update(u.p.id, { price: u.price, in_stock: u.avail })); });
   add.forEach((a, i) => {
     if (off.has('a' + i)) return;
     ops.push(b => b.collection('products').create({ supplier: S.co.id, name: a.name, barcode: a.code, category: a.cat || imp.cat, volume: a.vol, volume_unit: a.unit, pack_type: a.type,
-      pack_qty: a.pack, price: a.price, old_price: a.old, in_stock: false, returnable: true, is_new: true, description: '' }));
+      pack_qty: a.pack, price: a.price, in_stock: false, returnable: true, is_new: true, description: '' }));
   });
   const btn = $('#imp-ok'); btn.disabled = true; btn.textContent = 'Сохраняем…';
   let done = 0;

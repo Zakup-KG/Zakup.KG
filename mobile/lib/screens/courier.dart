@@ -118,7 +118,7 @@ class _CourierOrderScreenState extends State<CourierOrderScreen> {
 
   void done(BuildContext context, J o, bool defer, Future<void> Function() reload) {
     final ask = defer && o['payment'] != 'defer';
-    final text = '${shopOf(o)['name'] ?? ''}, ${fmt(numOf(o['total']))} с. ${defer ? '${ask ? tr('Магазин просит отсрочку.') : ''} ${tr(DEFER_TERMS)}' : tr('Деньги получены при доставке.')}';
+    final text = '${shopOf(o)['name'] ?? ''}, ${fmt(numOf(o['total']))} с. ${defer ? '${ask ? tr('Магазин просит отсрочку.') : ''} ${tr(deferTerms(deferDays(o)))}' : tr('Деньги получены при доставке.')}';
     confirmSheet(context, '${tr('Заказ №')} ${orderNo(o['number'])} ${tr(defer ? 'доставлен в отсрочку?' : 'доставлен и оплачен?')}', text, tr(defer ? 'Да, в отсрочку' : 'Да, оплачено'), () async {
       final data = defer ? {'status': 'delivered', 'payment': 'defer'} : {'status': 'delivered', 'paid': true};
       final ok = await act(() => pb.collection('orders').update('${o['id']}', body: data), '${tr('Заказ №')} ${orderNo(o['number'])} ${tr(defer ? 'доставлен в отсрочку' : 'доставлен и оплачен')}');

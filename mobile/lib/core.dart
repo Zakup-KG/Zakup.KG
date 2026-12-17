@@ -235,11 +235,14 @@ J supOf(J o) => ex(o, 'supplier');
   return (admin: false, text: t);
 }
 
-// Оплата: now — сразу при получении, defer — в отсрочку на 15 календарных дней с доставки, без пени.
-const DEFER_DAYS = 15;
-const DEFER_TERMS = 'Отсрочка 15 календарных дней с доставки. Долг можно погасить досрочно.';
-String payWay(J o) => o['payment'] == 'defer' ? 'В отсрочку на $DEFER_DAYS дн.' : 'Сразу при получении';
-String dueISO(J o) => o['payment'] == 'defer' && '${o['delivered_at'] ?? ''}'.isNotEmpty ? addDays(isoOf(o['delivered_at']), DEFER_DAYS) : '';
+// Оплата: now — сразу при получении, defer — в отсрочку с доставки, без пени.
+// Срок отсрочки у каждого поставщика свой (companies.payment_defer_days), заказ запоминает его при оформлении (orders.defer_days).
+const DEFER_DAYS = 15; // если у поставщика или заказа срока нет
+int supDeferDays(J? co) { final n = numOf(co?['payment_defer_days']).round(); return n > 0 ? n : DEFER_DAYS; }
+int deferDays(J o) { final n = numOf(o['defer_days']).round(); return n > 0 ? n : DEFER_DAYS; }
+String deferTerms(int n) => 'Отсрочка $n дн. с доставки. Долг можно погасить досрочно.';
+String payWay(J o) => o['payment'] == 'defer' ? 'В отсрочку на ${deferDays(o)} дн.' : 'Сразу при получении';
+String dueISO(J o) => o['payment'] == 'defer' && '${o['delivered_at'] ?? ''}'.isNotEmpty ? addDays(isoOf(o['delivered_at']), deferDays(o)) : '';
 int overdueDays(J o) {
   final d = dueISO(o);
   if (d.isEmpty || o['paid'] == true || o['status'] != 'delivered') return 0;

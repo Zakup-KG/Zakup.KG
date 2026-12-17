@@ -404,6 +404,17 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   bool ok(CartItem c) { final p = app.prod[c.pid]; return p != null && p['in_stock'] == true && p['gone'] != true; }
+  // Условия отсрочки в корзине: срок у каждого поставщика свой.
+  String deferCartText() {
+    final sups = <String, (String, int)>{};
+    for (final c in app.cart.where(ok)) {
+      final p = app.prod[c.pid]!, co = ex(p, 'supplier');
+      sups['${p['supplier']}'] = ('${co['name'] ?? 'Поставщик'}', supDeferDays(co));
+    }
+    final days = sups.values.map((x) => x.$2).toSet();
+    if (days.length <= 1) return deferTerms(days.isEmpty ? DEFER_DAYS : days.first);
+    return 'Отсрочка с доставки: ${sups.values.map((x) => '${x.$1} — ${x.$2} дн.').join('; ')}. Долг можно погасить досрочно.';
+  }
 
   Future<void> send() async {
     if (!app.flag('accept_orders')) return toast(tr('Приём заказов временно остановлен'));
@@ -475,7 +486,7 @@ class _CartScreenState extends State<CartScreen> {
                 const Gap(8),
                 SegmentedButton<String>(showSelectedIcon: false, segments: [ButtonSegment(value: 'now', label: Text(tr('Сразу'))), ButtonSegment(value: 'defer', label: Text(tr('В отсрочку')))], selected: {app.payMode}, onSelectionChanged: (s) => app.payMode = s.first),
                 const Gap(6),
-                Muted(tr(app.payMode == 'now' ? 'Оплата при получении заказа' : DEFER_TERMS), size: 12),
+                Muted(tr(app.payMode == 'now' ? 'Оплата при получении заказа' : deferCartText()), size: 12),
               ])),
             ]);
           },

@@ -185,7 +185,23 @@ function describeAdminAction(e, verb) {
   return { action: action, target: target, reason: reason };
 }
 
+// Срок отсрочки поставщика: по умолчанию 15 дней, можно от 1 до 90.
+const DEFER_DAYS_DEFAULT = 15;
+const DEFER_DAYS_MAX = 90;
+
+// Проверяет срок отсрочки поставщика. Пустой срок у новой компании — 15 дней.
+function checkDeferDays(company, isNew) {
+  const n = company.getInt("payment_defer_days");
+  if (isNew && n < 1) { company.set("payment_defer_days", DEFER_DAYS_DEFAULT); return; }
+  if (n < 1 || n > DEFER_DAYS_MAX) {
+    throw new BadRequestError("Срок отсрочки — от 1 до " + DEFER_DAYS_MAX + " дней.");
+  }
+}
+
 module.exports = {
+  checkDeferDays,
+  DEFER_DAYS_DEFAULT,
+  DEFER_DAYS_MAX,
   describeAdminAction,
   PACK_UNIT,
   VOLUME_UNIT,
