@@ -14,6 +14,7 @@ import '../ui.dart';
 import 'auth.dart';
 import 'docs.dart';
 import 'home.dart';
+import 'price_import_screen.dart';
 import 'shop.dart' show viewBtn, gridView;
 
 // =====================================================================
@@ -384,7 +385,7 @@ class _SupplierProductsState extends State<SupplierProducts> {
   Widget build(BuildContext context) {
     final grid = (prefs.getString('zk-v-products') ?? 'list') == 'grid';
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Товары')), actions: [viewBtn('products', () => setState(() {})), const BellButton()]),
+      appBar: AppBar(title: Text(tr('Товары')), actions: [IconButton(tooltip: tr('Загрузить прайс из Excel'), icon: const ZIcon(Icons.table_view_outlined), onPressed: () => priceImportSheet(context)), viewBtn('products', () => setState(() {})), const BellButton()]),
       floatingActionButton: FloatingActionButton.extended(onPressed: add, icon: const ZIcon(Icons.add), label: Text(tr('Добавить товар'))),
       body: Column(children: [
         pendingBanner(context, 'supplier', app.co),
