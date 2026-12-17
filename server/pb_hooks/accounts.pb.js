@@ -58,6 +58,8 @@ onRecordCreateRequest((e) => {
   if (e.record.getString("type") === "shop") {
     e.record.set("delivery_days", 0);
     e.record.set("payment_defer_days", 0);
+  } else {
+    z.checkDeferDays(e.record, true);
   }
 
   e.next();
@@ -70,6 +72,15 @@ onRecordCreateRequest((e) => {
   }
 }, "companies");
 
+// Срок отсрочки: у магазина его нет, у поставщика — от 1 до 90 дней.
+onRecordUpdateRequest((e) => {
+  const z = require(`${__hooks}/lib/zakup.js`);
+  const r = e.record;
+  if (r.getString("type") === "shop") r.set("payment_defer_days", 0);
+  else if (r.getInt("payment_defer_days") !== r.original().getInt("payment_defer_days")) z.checkDeferDays(r, false);
+  e.next();
+}, "companies");
+
 // ---------- Товары ----------
 onRecordCreateRequest((e) => {
   const z = require(`${__hooks}/lib/zakup.js`);
@@ -77,6 +88,8 @@ onRecordCreateRequest((e) => {
     e.record.set("supplier", e.auth.getString("company"));
     e.record.set("hidden", false);
     e.record.set("hidden_reason", "");
+    // Старую цену ставит сервер при смене цены, у нового товара её нет.
+    e.record.set("old_price", 0);
   }
   const supplier = e.app.findRecordById("companies", e.record.getString("supplier"));
   if (supplier.getString("type") !== "supplier") {

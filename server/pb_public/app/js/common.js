@@ -22,14 +22,17 @@ export function itemRows(o, edit, out) {
 export const liveItems = (o, out) => items(o).filter(l => !(out && out.has(l.id)));
 export const liveSum = (o, out) => liveItems(o, out).reduce((s, l) => s + lineSum(l), 0);
 // Способ оплаты: now — сразу при получении, defer — в отсрочку.
-// Условия отсрочки общие для Zakup.KG: 15 календарных дней с доставки, долг можно погасить раньше. Пени за просрочку пока нет.
+// Срок отсрочки у каждого поставщика свой (companies.payment_defer_days). Заказ запоминает срок при оформлении
+// (orders.defer_days), считается с доставки, долг можно погасить раньше. Пени за просрочку пока нет.
 // Кто что отмечает: заказ «сразу» доставщик при доставке отмечает оплаченным или, если магазин попросил, переводит в отсрочку.
 // Заказ в отсрочку после доставки сам становится долгом; погашение долга отмечает поставщик в разделе «Долги».
-export const DEFER_DAYS = 15;
-export const DEFER_TERMS = 'Отсрочка ' + DEFER_DAYS + ' календарных дней с доставки. Долг можно погасить досрочно.';
-export const payWay = o => o.payment === 'defer' ? 'В отсрочку на ' + DEFER_DAYS + ' дн.' : 'Сразу при получении';
-// Срок оплаты (ГГГГ-ММ-ДД) — дата доставки плюс 15 дней
-export const dueISO = o => o.payment === 'defer' && o.delivered_at ? addDays(isoOf(o.delivered_at), DEFER_DAYS) : '';
+export const DEFER_DAYS = 15; // если у поставщика или заказа срока нет
+export const supDeferDays = co => (co && co.payment_defer_days) || DEFER_DAYS;
+export const deferDays = o => (o && o.defer_days) || DEFER_DAYS;
+export const deferTerms = n => 'Отсрочка ' + n + ' дн. с доставки. Долг можно погасить досрочно.';
+export const payWay = o => o.payment === 'defer' ? 'В отсрочку на ' + deferDays(o) + ' дн.' : 'Сразу при получении';
+// Срок оплаты (ГГГГ-ММ-ДД) — дата доставки плюс срок отсрочки заказа
+export const dueISO = o => o.payment === 'defer' && o.delivered_at ? addDays(isoOf(o.delivered_at), deferDays(o)) : '';
 export const payDue = o => { const d = dueISO(o); return d ? dm(d) : ''; };
 // Дней просрочки (0, если срок не прошёл или долг погашен)
 export function overdueDays(o) {
@@ -49,7 +52,7 @@ export function payBlock(o) {
     (paid ? (o.payment === 'defer' ? 'Долг погашен' : 'Оплачен') + (o.paid_at ? ', ' + dm(o.paid_at) : '') : debt ? 'В долг' : payWay(o)) + '</span></span>' +
     (paid ? '<span class="pill in">Оплачен</span>' : debt ? '<span class="pill debt">' + (late ? 'Просрочен' : 'Долг') + '</span>' : '') + '</div>' +
     (debt && dueISO(o) ? '<div class="kv"><span>Срок оплаты</span><span' + (late ? ' style="color:var(--red)"' : '') + '>' + dueText(o) + '</span></div>' : '') +
-    (o.payment === 'defer' && !paid ? '<span class="xs muted">' + DEFER_TERMS + '</span>' : '');
+    (o.payment === 'defer' && !paid ? '<span class="xs muted">' + deferTerms(deferDays(o)) + '</span>' : '');
 }
 
 // ---------- Накладная ----------
@@ -170,6 +173,7 @@ export async function renderProfile() {
   $('#pr-phone-row').hidden = false;
   $('#pr-edit').hidden = courier;
   $('#pr-debts').hidden = courier; $('#pr-report').hidden = S.role !== 'supplier';
+  $('#pr-defer').hidden = S.role !== 'supplier'; $('#pr-defer-v').textContent = supDeferDays(co) + ' дн.';
   $$('[data-side-dup]').forEach(b => b.classList.toggle('side-dup', S.role === 'supplier'));
   $('#pr-req-h').textContent = courier ? 'Данные' : 'Реквизиты';
   renderNav();
@@ -241,6 +245,22 @@ function openEditData() {
   });
 }
 $('#pr-edit').addEventListener('click', openEditData);
+// Срок отсрочки поставщика: меняет сам, действует для новых заказов
+$('#pr-defer').addEventListener('click', () => {
+  sheet('<span class="h2">Срок отсрочки</span><form id="df-form" novalidate style="display:flex;flex-direction:column;gap:10px;width:100%">' +
+    '<span class="small muted" style="text-align:center">Сколько дней магазин может не платить после доставки. Новый срок действует для новых заказов.</span>' +
+    '<label class="inp"><svg class="ic"><use href="#i-cal"/></svg><input type="number" inputmode="numeric" min="1" max="90" id="df-days" aria-label="Дней"><span class="cc">дн.</span></label>' +
+    '<span class="err" id="df-err" hidden style="color:var(--red);font-weight:700;font-size:13px">От 1 до 90 дней</span>' +
+    '<button type="submit" class="btn lg">Сохранить</button><button type="button" class="btn lg ghost" data-close>Отмена</button></form>');
+  $('#df-days').value = supDeferDays(S.co);
+  $('#df-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const n = parseInt($('#df-days').value, 10);
+    if (!(n >= 1 && n <= 90)) { $('#df-err').hidden = false; return; }
+    const c = await act(() => pb.collection('companies').update(S.co.id, { payment_defer_days: n }), 'Сохранено');
+    if (c) { S.co = c; closeSheet(); renderProfile(); }
+  });
+});
 $('#avatar-input').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
   const fd = new FormData();

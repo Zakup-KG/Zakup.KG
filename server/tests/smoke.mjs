@@ -25,6 +25,7 @@ async function api(method, path, body, token) {
 }
 const create = (col, body, token) => api("POST", `/api/collections/${col}/records`, body, token);
 const update = (col, id, body, token) => api("PATCH", `/api/collections/${col}/records/${id}`, body, token);
+const view = (col, id, token) => api("GET", `/api/collections/${col}/records/${id}`, null, token);
 const list = (col, token, q = "") => api("GET", `/api/collections/${col}/records?perPage=200${q}`, null, token);
 const login = async (col, identity, password) =>
   (await api("POST", `/api/collections/${col}/auth-with-password`, { identity, password })).data?.token;
@@ -78,12 +79,16 @@ const supSelfEdit = await update("companies", sup.company.id, { name: "Ново�
 ok(supSelfEdit.status >= 400, "название компании сам не поменяешь");
 const supTerms = await update("companies", sup.company.id, { delivery_days: 1, payment_defer_days: 7 }, sup.token);
 ok(supTerms.status === 200, "сроки доставки и отсрочку поставщик меняет сам", supTerms.data);
+ok(sup.company.payment_defer_days === 15, "новый поставщик получает отсрочку 15 дней", sup.company);
+ok((await update("companies", sup.company.id, { payment_defer_days: 0 }, sup.token)).status >= 400, "отсрочку меньше 1 дня не поставить");
+ok((await update("companies", sup.company.id, { payment_defer_days: 91 }, sup.token)).status >= 400, "отсрочку больше 90 дней не поставить");
 
 console.log("Товары");
 const cats = await list("categories", sup.token);
 ok(cats.data.items.length >= 21, "категории из справочника (не меньше 21)", cats.data.items.length);
-const milk = await create("products", { supplier: sup.company.id, category: cats.data.items[0].id, name: "Молоко 3,2%", volume: 1, volume_unit: "l", pack_type: "box", pack_qty: 12, price: 960, in_stock: true }, sup.token);
+const milk = await create("products", { supplier: sup.company.id, category: cats.data.items[0].id, name: "Молоко 3,2%", volume: 1, volume_unit: "l", pack_type: "box", pack_qty: 12, price: 960, old_price: 1500, in_stock: true }, sup.token);
 const kefir = await create("products", { supplier: sup.company.id, category: cats.data.items[0].id, name: "Кефир", pack_type: "piece", price: 85, in_stock: true }, sup.token);
+ok(milk.data.old_price === 0, "у нового товара старой цены нет, даже если её прислали", milk.data);
 const gone = await create("products", { supplier: sup.company.id, category: cats.data.items[0].id, name: "Сметана", pack_type: "piece", price: 120, in_stock: false }, sup.token);
 ok(milk.status === 200 && kefir.status === 200, "поставщик добавил товары", milk.data);
 const shopCatalog = await list("products", shop.token);
@@ -112,12 +117,13 @@ console.log("Заказ");
 const orderId = ("o" + run + Math.random().toString(36).slice(2) + "000000000000000").slice(0, 15);
 const batch = await api("POST", "/api/batch", {
   requests: [
-    { method: "POST", url: "/api/collections/orders/records", body: { id: orderId, shop: shop.company.id, supplier: sup.company.id, total: 1, status: "delivered", payment: "defer" } },
+    { method: "POST", url: "/api/collections/orders/records", body: { id: orderId, shop: shop.company.id, supplier: sup.company.id, total: 1, status: "delivered", payment: "defer", defer_days: 99 } },
     { method: "POST", url: "/api/collections/order_items/records", body: { order: orderId, product: milk.data.id, qty: 2, price: 1 } },
     { method: "POST", url: "/api/collections/order_items/records", body: { order: orderId, product: kefir.data.id, qty: 10 } },
   ],
 }, shop.token);
 ok(batch.status === 200, "магазин создал заказ со строками одним пакетным запросом", batch.data);
+ok(batch.data[0] && batch.data[0].body.defer_days === 7, "заказ берёт срок отсрочки у поставщика, а не из запроса", batch.data[0] && batch.data[0].body);
 const failBatch = await api("POST", "/api/batch", {
   requests: [
     { method: "POST", url: "/api/collections/orders/records", body: { shop: shop.company.id, supplier: sup.company.id } },
@@ -197,6 +203,11 @@ const deferId = await placeOrder("defer");
 await acceptBy(deferId, courier.data.id);
 const deferDone = await update("orders", deferId, { status: "delivered" }, courierToken);
 ok(deferDone.status === 200 && deferDone.data.paid === false, "заказ в отсрочку после доставки становится долгом", deferDone.data);
+const termAfter = await update("companies", sup.company.id, { payment_defer_days: 10 }, sup.token);
+ok(termAfter.status === 200 && (await view("orders", deferId, shop.token)).data.defer_days === 7, "смена срока у поставщика не меняет срок сделанного заказа");
+ok((await update("orders", deferId, { defer_days: 30 }, sup.token)).data.defer_days === 7, "срок отсрочки в заказе не поменять");
+const term10 = await placeOrder("defer");
+ok((await view("orders", term10, shop.token)).data.defer_days === 10, "новый заказ — с новым сроком поставщика");
 const courierDebt = await update("orders", deferId, { paid: true }, courierToken);
 ok(courierDebt.status === 200 && courierDebt.data.paid === true, "доставщик отметил погашение долга", courierDebt.data);
 ok((await list("notifications", sup.token)).data.items.some((n) => n.text.indexOf("Доставщик Азамат: долг по заказу") === 0), "поставщик узнал, что долг погасил доставщик");

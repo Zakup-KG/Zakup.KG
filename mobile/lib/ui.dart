@@ -621,7 +621,7 @@ class PayBlock extends StatelessWidget {
         if (paid) const Pill('Оплачен', 'in') else Pill(late ? 'Просрочен' : 'Долг', 'debt'),
       ]),
       if (!paid && dueISO(o).isNotEmpty) KV(tr('Срок оплаты'), dueText(o), color: late ? z.red : null),
-      if (o['payment'] == 'defer' && !paid) Padding(padding: const EdgeInsets.only(top: 4), child: Muted(tr(DEFER_TERMS), size: 12)),
+      if (o['payment'] == 'defer' && !paid) Padding(padding: const EdgeInsets.only(top: 4), child: Muted(tr(deferTerms(deferDays(o))), size: 12)),
     ]);
   }
 }

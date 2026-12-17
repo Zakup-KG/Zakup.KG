@@ -30,6 +30,8 @@ onRecordCreateRequest((e) => {
   r.set("status", "new");
   r.set("total", 0);
   if (r.getString("payment") !== "defer") r.set("payment", "now");
+  // Срок отсрочки заказ берёт у поставщика и хранит у себя: дальнейшая смена срока его не трогает.
+  r.set("defer_days", supplier.getInt("payment_defer_days") || z.DEFER_DAYS_DEFAULT);
   r.set("paid", false);
   r.set("paid_at", "");
   r.set("accepted_at", "");
@@ -70,7 +72,7 @@ onRecordUpdateRequest((e) => {
   const changed = (f) => String(r.get(f)) !== String(old.get(f));
 
   // Эти поля ставит только сервер (ниже): значения из запроса не принимаются.
-  for (const f of ["courier_name", "accepted_at", "delivered_at", "paid_at"]) r.set(f, old.get(f));
+  for (const f of ["courier_name", "accepted_at", "delivered_at", "paid_at", "defer_days"]) r.set(f, old.get(f));
   // Дата поставки — только при принятии заказа или у заказа в работе; причина отказа — только при отказе.
   if (changed("delivery_date") && to !== "in_work") {
     throw new BadRequestError("Дату поставки можно указать только при принятии заказа или у заказа в работе.");

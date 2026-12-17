@@ -97,6 +97,7 @@ class ProfileScreen extends StatelessWidget {
               ZCard(padding: EdgeInsets.zero, child: Column(children: [
                 _li(context, Icons.support_agent, 'Поддержка', () => supportSheet(context)),
                 if (!courier) _li(context, Icons.account_balance_wallet_outlined, 'Долги', () => push(context, const DebtsScreen()), trail: d.debt > 0 ? '${fmt(d.debt)} с' : null),
+                if (app.role == 'supplier') _li(context, Icons.event_outlined, 'Срок отсрочки', () => editDeferDays(context, reload), trail: '${supDeferDays(co)} ${tr('дн.')}'),
                 if (app.role == 'supplier') _li(context, Icons.bar_chart, 'Отчёт', () => push(context, const ReportScreen())),
                 _li(context, Icons.picture_as_pdf_outlined, 'Накладные', () => push(context, const InvoicesScreen()), trail: d.inv > 0 ? '${d.inv}' : null),
                 _li(context, Icons.settings_outlined, 'Настройки', () => push(context, const SettingsScreen())),
@@ -125,6 +126,35 @@ class ProfileScreen extends StatelessWidget {
 
 // Изменение данных компании: заявка, её одобряет Zakup.KG
 const EDIT_F = [('name', 'Название'), ('inn', 'ИНН'), ('address', 'Адрес'), ('phone', 'Телефон')];
+// Срок отсрочки поставщика: меняет сам, действует для новых заказов.
+void editDeferDays(BuildContext context, VoidCallback done) {
+  final days = TextEditingController(text: '${supDeferDays(app.co)}');
+  sheet(context, (c) {
+    String? err;
+    var busy = false;
+    return StatefulBuilder(builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SheetTitle(tr('Срок отсрочки')),
+          Muted(tr('Сколько дней магазин может не платить после доставки. Новый срок действует для новых заказов.'), align: TextAlign.center),
+          const Gap(12),
+          TextField(controller: days, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)], decoration: InputDecoration(prefixIcon: const ZIcon(Icons.event_outlined), suffixText: tr('дн.'), hintText: tr('Дней'))),
+          if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: TextStyle(color: zk(c).red, fontWeight: FontWeight.w700))),
+          const Gap(12),
+          FilledButton(
+            onPressed: busy ? null : () async {
+              final n = int.tryParse(days.text) ?? 0;
+              if (n < 1 || n > 90) return set(() => err = tr('От 1 до 90 дней'));
+              set(() => busy = true);
+              final ok = await act(() async { app.co = (await pb.collection('companies').update('${app.co!['id']}', body: {'payment_defer_days': n})).toJson(); }, tr('Сохранено'));
+              if (ok && c.mounted) { Navigator.pop(c); done(); } else { set(() => busy = false); }
+            },
+            child: Text(tr('Сохранить')),
+          ),
+          const Gap(8),
+          OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(tr('Отмена'))),
+        ]));
+  });
+}
+
 void editData(BuildContext context, J? r, VoidCallback done) {
   final co = app.co!;
   if (r != null && r['status'] == 'new') {

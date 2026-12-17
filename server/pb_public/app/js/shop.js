@@ -4,7 +4,7 @@ import {
   items, orderNo, dm, dmy, hm, ago, todayISO, dateValue, supOf, pillOf, rejectText, ORDER_EXPAND, newId,
   TYPE, volText, nameVol, prodPhoto, zimg, emptyBox, loadingBox, errorBox, moreBtn, view, plural, posWord, callBtns, catName
 } from './core.js';
-import { DEFER_TERMS, itemRows, payBlock, invoiceCard, invButtons, prepareInv, hasInvoice } from './common.js';
+import { deferTerms, supDeferDays, itemRows, payBlock, invoiceCard, invButtons, prepareInv, hasInvoice } from './common.js';
 import { flag } from './auth.js';
 
 const NEW_DAYS = 14;   // «Новинка» — товар добавлен за последние 14 дней
@@ -196,12 +196,19 @@ async function renderCart() {
   renderNav();
 }
 R.tab_cart = renderCart;
-// Выбор оплаты под списком: сразу или в отсрочку (условия отсрочки общие для Zakup.KG)
+// Выбор оплаты под списком: сразу или в отсрочку. Срок отсрочки у каждого поставщика свой.
+function deferCartText() {
+  const sups = {};
+  cart.forEach(c => { const p = S.prod[c.pid]; if (p && p.in_stock && !p.gone) { const co = (p.expand && p.expand.supplier) || {}; sups[p.supplier] = { name: co.name || 'Поставщик', days: supDeferDays(co) }; } });
+  const list = Object.values(sups), days = new Set(list.map(x => x.days));
+  if (days.size <= 1) return deferTerms(list.length ? list[0].days : supDeferDays());
+  return 'Отсрочка с доставки: ' + list.map(x => esc(x.name) + ' — ' + x.days + ' дн.').join('; ') + '. Долг можно погасить досрочно.';
+}
 function payCard() {
   const m = payMode();
   return '<div class="card" style="gap:10px;padding:12px 14px"><span class="bold">Оплата</span>' +
     '<div class="seg" role="radiogroup" aria-label="Оплата"><button type="button" role="radio" data-paym="now" class="' + (m === 'now' ? 'on' : '') + '" aria-checked="' + (m === 'now') + '">Сразу</button><button type="button" role="radio" data-paym="defer" class="' + (m === 'defer' ? 'on' : '') + '" aria-checked="' + (m === 'defer') + '">В отсрочку</button></div>' +
-    '<span class="xs muted">' + (m === 'now' ? 'Оплата при получении заказа' : DEFER_TERMS) + '</span></div>';
+    '<span class="xs muted">' + (m === 'now' ? 'Оплата при получении заказа' : deferCartText()) + '</span></div>';
 }
 $('#cart-body').addEventListener('change', e => {
   const u = e.target.closest('[data-curg]'); if (u) { cart[+u.dataset.curg].urgent = u.checked; saveCart(); renderCart(); toast(u.checked ? 'Срочно, привезти сегодня' : 'Обычный заказ'); return; }
