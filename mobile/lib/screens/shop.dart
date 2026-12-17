@@ -648,6 +648,20 @@ class _ShopOrdersState extends State<ShopOrders> {
       );
 }
 
+// Повторить заказ: все товары заказа падают в корзину, магазин сам убирает лишнее или меняет количество.
+void reorder(BuildContext context, J o) {
+  for (final l in items(o)) {
+    final pid = '${l['product'] ?? ''}';
+    if (pid.isEmpty) continue;
+    final q = numOf(l['qty']).round();
+    app.addToCart(pid, q < 1 ? 1 : q, false);
+  }
+  toast(tr('Товары заказа в корзине. Уберите лишнее или измените количество'));
+  Navigator.popUntil(context, (r) => r.isFirst);
+  tabN.value = '';
+  tabN.value = 'cart';
+}
+
 class ShopOrderScreen extends StatelessWidget {
   final String id;
   const ShopOrderScreen(this.id, {super.key});
@@ -664,6 +678,8 @@ class ShopOrderScreen extends StatelessWidget {
               if (o['status'] == 'rejected') InfoLine(Icons.close, '${tr(r.admin ? 'Заказ отменён Zakup.KG:' : 'Поставщик отклонил заказ:')} ${r.text}', kind: 'red'),
               if (o['status'] == 'in_work' && '${o['courier_name'] ?? ''}'.isNotEmpty) InfoLine(Icons.local_shipping_outlined, '${tr('Доставит')} ${o['courier_name']}, ${tr('поставка')} ${dmy(o['delivery_date'])}'),
               OrderItemsCard(o),
+              if (items(o).any((l) => '${l['product'] ?? ''}'.isNotEmpty))
+                FilledButton.icon(onPressed: () => reorder(context, o), icon: const ZIcon(Icons.shopping_cart_outlined), label: Text(tr('Повторить заказ'))),
               if (o['status'] == 'in_work' && app.flag('qr_delivery')) DeliveryQr(o),
               if (hasInvoice(o)) ZCard(padding: EdgeInsets.zero, child: ExpansionTile(shape: const Border(), leading: const ZIcon(Icons.picture_as_pdf_outlined), title: Text(tr('Накладная'), style: const TextStyle(fontWeight: FontWeight.w800)), childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8), children: [InvoiceBlock(o)])),
             ])),
