@@ -17,20 +17,25 @@ sudo ln -s /opt/zakup/repo/server /opt/zakup/server
 
 ## 2. PocketBase
 
-Скачайте PocketBase 0.43.0 для **linux amd64** (ссылка в `server/README.md`), распакуйте и положите файл
-`pocketbase` в `/opt/zakup/server/`:
+Папка `/opt/zakup` — домашняя папка пользователя `zakup`, она закрыта для других пользователей: `cd` в неё
+не сработает, это нормально. Все команды ниже — через `sudo` с полными путями.
+
+Скачайте PocketBase 0.43.x (последний выпуск 0.43, например 0.43.1) для **linux amd64** (ссылка в `server/README.md`).
+Если архив скачан на другой компьютер, перенесите его на сервер: `scp pocketbase_0.43.1_linux_amd64.zip ЛОГИН@IP_СЕРВЕРА:~/`.
 
 ```bash
-cd /opt/zakup/server
-sudo unzip ~/pocketbase_0.43.0_linux_amd64.zip pocketbase
-sudo chmod +x pocketbase
+sudo unzip ~/pocketbase_0.43.1_linux_amd64.zip pocketbase -d /opt/zakup/server
+sudo chmod +x /opt/zakup/server/pocketbase
 sudo chown -R zakup:zakup /opt/zakup
+sudo /opt/zakup/server/pocketbase --version
 ```
 
-Вход разработчика в панель PocketBase (`/_/`). Пароль — длинный и сложный: панель будет видна из интернета.
+Вход разработчика в панель PocketBase (`/_/`). Почта может быть любой, даже несуществующей (например,
+`admin@zakup.local`): на неё ничего не отправляется. Пароль — длинный и сложный: панель будет видна из интернета.
+Сменить пароль — та же команда с новым паролем.
 
 ```bash
-sudo -u zakup ./pocketbase superuser upsert you@example.com 'длинный-сложный-пароль'
+sudo -u zakup /opt/zakup/server/pocketbase superuser upsert admin@zakup.local 'длинный-сложный-пароль' --dir /opt/zakup/server/pb_data
 ```
 
 ## 3. Служба: сервер работает всегда
@@ -47,6 +52,9 @@ curl -s 127.0.0.1:8030/api/health
 Порт 8030 должен быть свободен: `sudo ss -tlnp | grep 8030` ничего не выводит.
 
 ## 4. Tailscale Funnel: адрес в интернете с https
+
+Если Tailscale уже стоит, сначала проверьте `tailscale serve status`: если там что-то настроено, команда из
+пункта 3 заменит настройку на порту 443 — тогда откройте Zakup.KG на другом порту: `--https=8443`.
 
 1. Установить и войти (бесплатный аккаунт, вход через Google, GitHub или Microsoft):
 
@@ -108,7 +116,8 @@ curl -s 127.0.0.1:8030/api/health
 ## 7. Резервные копии
 
 Без копий одна поломка диска — и пропадут все заказы и долги. Нужен второй диск или флешка,
-например подключённая в `/mnt/backup`.
+например подключённая в `/mnt/backup`. Ниже `/mnt/backup` — пример: подставьте папку на своём втором диске
+и создайте её: `sudo mkdir -p /путь/zakup-backup`.
 
 ```bash
 sudo crontab -e
@@ -129,7 +138,7 @@ sudo crontab -e
 ## 8. Обновление
 
 ```bash
-cd /opt/zakup/repo && sudo -u zakup git pull
+sudo -u zakup git -C /opt/zakup/repo pull
 sudo systemctl restart zakup
 journalctl -u zakup -n 50       # журнал: ошибки миграций видны здесь
 ```
