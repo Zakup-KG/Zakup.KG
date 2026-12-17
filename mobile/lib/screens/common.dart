@@ -569,8 +569,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const Gap(10),
               FilledButton(onPressed: busy ? null : changePw, child: Text(tr('Сохранить'))),
             ])),
-            const Gap(14),
-            ZCard(padding: EdgeInsets.zero, child: ListTile(
+            if (!serverBuiltIn) const Gap(14),
+            if (!serverBuiltIn) ZCard(padding: EdgeInsets.zero, child: ListTile(
               leading: const ZIcon(Icons.dns_outlined),
               title: Text(tr('Сервер'), style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(serverURL()),

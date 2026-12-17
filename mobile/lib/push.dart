@@ -128,7 +128,9 @@ void pushBackground() {
     try {
       WidgetsFlutterBinding.ensureInitialized();
       final prefs = await SharedPreferences.getInstance();
-      final server = prefs.getString('zk-server') ?? '';
+      // Адрес, зашитый при сборке, главнее сохранённого (как в serverURL() в core.dart).
+      const builtIn = String.fromEnvironment('ZAKUP_SERVER');
+      final server = (builtIn.isNotEmpty ? builtIn : prefs.getString('zk-server') ?? '').replaceFirst(RegExp(r'/+$'), '');
       final auth = prefs.getString('zk_app_auth') ?? '';
       if (server.isEmpty || auth.isEmpty) return true;
       final token = '${(jsonDecode(auth) as Map)['token'] ?? ''}';
