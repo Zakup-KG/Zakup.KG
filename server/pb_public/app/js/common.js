@@ -55,6 +55,69 @@ export function payBlock(o) {
     (o.payment === 'defer' && !paid ? '<span class="xs muted">' + deferTerms(deferDays(o)) + '</span>' : '');
 }
 
+// ---------- QR при доставке ----------
+// В коде — id заказа (15 случайных символов), как в приложении: ZAKUP-DELIVERY:<id>. Его видят только магазин,
+// поставщик и доставщик этого заказа, поэтому код нельзя угадать по номеру.
+const QR_PREFIX = 'ZAKUP-DELIVERY:';
+export const deliveryCode = o => QR_PREFIX + o.id;
+export function orderIdFromCode(code) {
+  const c = String(code || '').trim();
+  if (!c.startsWith(QR_PREFIX)) return null;
+  const id = c.slice(QR_PREFIX.length);
+  return /^[a-z0-9]{15}$/.test(id) ? id : null;
+}
+// Карточка с QR у магазина: доставщик сканирует код, когда привёз заказ. Сам код рисуется после вставки (fillQR).
+export const qrCard = o => '<div class="card rise" style="gap:12px;align-items:center"><div class="row" style="gap:8px;align-self:stretch"><svg class="ic" style="color:var(--green)"><use href="#i-qr"/></svg><span class="bold" style="font-size:16px">QR-подтверждение доставки</span></div>' +
+  '<div class="qr-box" data-qr="' + esc(deliveryCode(o)) + '" role="img" aria-label="QR-код заказа" style="background:#fff;padding:12px;border-radius:16px;border:1px solid var(--line);width:234px;height:234px;display:flex;align-items:center;justify-content:center"></div>' +
+  '<span class="small muted" style="text-align:center">Покажите код доставщику</span></div>';
+export async function fillQR(root) {
+  const boxes = [...root.querySelectorAll('[data-qr]')]; if (!boxes.length) return;
+  try { await loadScript('vendor/qrcode.js'); } catch (_) { boxes.forEach(b => { b.textContent = 'Не удалось показать QR-код'; }); return; }
+  boxes.forEach(b => { const q = window.qrcode(0, 'M'); q.addData(b.dataset.qr); q.make(); b.innerHTML = q.createSvgTag({ cellSize: 5, margin: 0, scalable: true }); const sv = b.querySelector('svg'); if (sv) { sv.style.width = '210px'; sv.style.height = '210px'; } });
+}
+// Сканер QR: камера телефона (нужен https). Возвращает текст кода или null, если окно закрыли.
+// Читает код встроенным BarcodeDetector, где он есть (Chrome на Android), иначе библиотекой jsQR.
+export function scanQR(hint) {
+  return new Promise(async done => {
+    sheet('<span class="h2">Доставка по QR</span><span class="small muted" style="text-align:center">' + esc(hint || 'Наведите камеру на QR-код магазина') + '</span>' +
+      '<div style="position:relative;width:100%;max-width:340px;aspect-ratio:1;align-self:center;border-radius:18px;overflow:hidden;background:#000"><video id="qr-video" playsinline muted style="width:100%;height:100%;object-fit:cover"></video>' +
+      '<span style="position:absolute;inset:18%;border:3px solid rgba(255,255,255,.85);border-radius:14px"></span></div>' +
+      '<span class="err" id="qr-err" hidden style="color:var(--red);font-weight:700;font-size:13px;text-align:center"></span>' +
+      '<button type="button" class="btn lg ghost" data-close>Отмена</button>');
+    const video = $('#qr-video'), fail = t => { const e = $('#qr-err'); if (e) { e.textContent = t; e.hidden = false; } };
+    let stream = null, finished = false;
+    const finish = v => { if (finished) return; finished = true; if (stream) stream.getTracks().forEach(t => t.stop()); done(v); };
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { fail('Камера недоступна в этом браузере. Откройте сайт на телефоне по адресу https://'); watchClose(); return; }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    } catch (ex) { fail(ex && ex.name === 'NotAllowedError' ? 'Нет доступа к камере. Разрешите камеру для этого сайта в настройках браузера.' : 'Не удалось включить камеру'); watchClose(); return; }
+    if (!video.isConnected) { finish(null); return; }
+    video.srcObject = stream; try { await video.play(); } catch (_) {}
+    let detect = null;
+    try { if ('BarcodeDetector' in window && (await window.BarcodeDetector.getSupportedFormats()).includes('qr_code')) { const bd = new window.BarcodeDetector({ formats: ['qr_code'] }); detect = async () => { const r = await bd.detect(video); return r[0] ? r[0].rawValue : null; }; } } catch (_) {}
+    if (!detect) {
+      try { await loadScript('vendor/jsQR.js'); } catch (_) { fail('Не удалось загрузить сканер'); watchClose(); return; }
+      const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+      detect = async () => {
+        const w = video.videoWidth, h = video.videoHeight; if (!w || !h) return null;
+        const k = Math.min(1, 640 / Math.max(w, h)); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+        cx.drawImage(video, 0, 0, cv.width, cv.height);
+        const r = window.jsQR(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
+        return r ? r.data : null;
+      };
+    }
+    const tick = async () => {
+      if (finished) return;
+      if (!video.isConnected) { finish(null); return; }
+      let code = null; try { code = await detect(); } catch (_) {}
+      if (code) { if (navigator.vibrate) navigator.vibrate(60); closeSheet(); finish(code); return; }
+      setTimeout(tick, 200);
+    };
+    tick();
+    function watchClose() { const t = setInterval(() => { if (!video.isConnected) { clearInterval(t); finish(null); } }, 300); }
+  });
+}
+
 // ---------- Накладная ----------
 export const hasInvoice = o => o.status === 'in_work' || o.status === 'delivered';
 export function invoiceCard(o) {

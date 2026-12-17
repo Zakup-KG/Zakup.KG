@@ -4,7 +4,7 @@ import {
   items, orderNo, dm, dmy, hm, ago, todayISO, dateValue, supOf, pillOf, rejectText, ORDER_EXPAND, newId,
   TYPE, volText, nameVol, prodPhoto, zimg, emptyBox, loadingBox, errorBox, moreBtn, view, plural, posWord, callBtns, catName
 } from './core.js';
-import { deferTerms, supDeferDays, itemRows, payBlock, invoiceCard, invButtons, prepareInv, hasInvoice } from './common.js';
+import { qrCard, fillQR, deferTerms, supDeferDays, itemRows, payBlock, invoiceCard, invButtons, prepareInv, hasInvoice } from './common.js';
 import { flag } from './auth.js';
 
 const NEW_DAYS = 14;   // «Новинка» — товар добавлен за последние 14 дней
@@ -304,11 +304,14 @@ function renderShopOrder() {
   if (o.status === 'in_work' && o.courier_name) h += '<div class="info-line rise"><svg class="ic"><use href="#i-truck"/></svg>Доставит ' + esc(o.courier_name) + ', поставка ' + dmy(o.delivery_date) + '</div>';
   h += '<div class="card rise" style="gap:10px"><div class="between"><span class="bold" style="font-size:16px">Товары</span><span class="xs muted">' + posWord(items(o).length) + '</span></div>' + itemRows(o) +
     '<div class="divider"></div><div class="total-row"><span class="bold">Итого</span><span class="price">' + fmt(o.total) + ' с</span></div>' + payBlock(o) + '</div>';
+  // Доставка по QR: магазин показывает код доставщику, когда тот привёз заказ
+  if (o.status === 'in_work' && flag('qr_delivery')) h += qrCard(o);
   if (items(o).some(l => l.product)) h += '<button type="button" class="btn lg rise" data-reorder><svg class="ic"><use href="#i-cart"/></svg>Повторить заказ</button>';
   if (hasInvoice(o)) h += '<div class="card rise" style="padding:4px 16px"><details class="fold first" data-fold="' + o.id + '"' + (openFolds.has(o.id) ? ' open' : '') + '><summary><svg class="ic"><use href="#i-pdf"/></svg>Накладная<svg class="ic chev2"><use href="#i-down"/></svg></summary><div class="fold-in">' +
     invoiceCard(o) + invButtons() + '</div></details></div>';
   $('#mo-body').innerHTML = h;
   if (hasInvoice(o)) prepareInv($('#mo-body .inv'), o);
+  fillQR($('#mo-body'));
 }
 // Повторить заказ: все товары заказа падают в корзину, магазин сам убирает лишнее или меняет количество
 $('#mo-body').addEventListener('click', e => {
