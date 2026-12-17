@@ -196,7 +196,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RegisterScreen())), child: Text(tr('Зарегистрироваться'))),
                 ]),
                 const Gap(18),
-                if (!kIsWeb || prefs.getString('zk-server') != null)
+                if (!serverBuiltIn && (!kIsWeb || prefs.getString('zk-server') != null))
                   Center(
                     child: TextButton.icon(
                       onPressed: () async { await serverSheet(context); if (mounted) setState(() {}); },
