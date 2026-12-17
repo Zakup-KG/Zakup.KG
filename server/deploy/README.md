@@ -40,10 +40,11 @@ sudo cp /opt/zakup/server/deploy/zakup.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now zakup
 systemctl status zakup          # должно быть active (running)
-curl -s 127.0.0.1:8090/api/health
+curl -s 127.0.0.1:8030/api/health
 ```
 
-Сервер слушает только этот компьютер (`127.0.0.1:8090`), наружу его выводит Tailscale.
+Сервер слушает только этот компьютер (`127.0.0.1:8030`), наружу его выводит Tailscale.
+Порт 8030 должен быть свободен: `sudo ss -tlnp | grep 8030` ничего не выводит.
 
 ## 4. Tailscale Funnel: адрес в интернете с https
 
@@ -61,7 +62,7 @@ curl -s 127.0.0.1:8090/api/health
 3. Открыть сервер в интернет:
 
    ```bash
-   sudo tailscale funnel --bg 8090
+   sudo tailscale funnel --bg 8030
    ```
 
    В первый раз команда попросит включить HTTPS и Funnel и даст ссылку: подтвердите и запустите команду ещё раз.
@@ -73,6 +74,17 @@ curl -s 127.0.0.1:8090/api/health
    ```
 
    Например, `https://zakup.tail1234.ts.net`. Проверка с телефона через мобильный интернет: `https://<адрес>/api/health`.
+
+### Если сервер — DNS для домашней сети (AdGuard Home)
+
+- Tailscale ставьте с `--accept-dns=false` (шаг 1): тогда он не трогает DNS сервера и AdGuard работает как раньше.
+- В панели Tailscale в DNS не включайте «Override local DNS» — это нужно только если вы сами хотите раздавать
+  AdGuard устройствам Tailscale.
+- Funnel не занимает порты 53 и 80 на домашней сети и не мешает AdGuard. Одно исключение: если в AdGuard включено
+  шифрование (Settings → Encryption, HTTPS на порту 443) и `tailscale funnel` пишет, что порт занят, выключите там
+  HTTPS или смените его порт.
+- Проверка после установки: с телефона в домашнем Wi-Fi реклама так же блокируется, а `https://<адрес>/api/health`
+  открывается и через Wi-Fi, и через мобильный интернет.
 
 ## 5. Первый запуск Zakup.KG
 

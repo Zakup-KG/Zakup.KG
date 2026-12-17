@@ -10,7 +10,7 @@ User=zakup
 Group=zakup
 WorkingDirectory=/opt/zakup/server
 # Только для этого компьютера: снаружи сервер доступен через Tailscale Funnel (https)
-ExecStart=/opt/zakup/server/pocketbase serve --http 127.0.0.1:8090
+ExecStart=/opt/zakup/server/pocketbase serve --http 127.0.0.1:8030
 Restart=always
 RestartSec=5
 LimitNOFILE=4096
