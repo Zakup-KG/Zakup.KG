@@ -19,11 +19,13 @@ late PocketBase pb;
 // ---------- Адрес сервера ----------
 // Веб-версия лежит на том же сервере, что и PocketBase (pb_public/mobile), поэтому адрес берётся из страницы.
 // В приложении на телефоне адрес вводится один раз на экране входа, например http://192.168.1.10:8090.
+// Если при сборке задан адрес (--dart-define=ZAKUP_SERVER=https://...), он подставляется сам и вводить ничего не нужно.
+const String _builtInServer = String.fromEnvironment('ZAKUP_SERVER');
 String serverURL() {
   final saved = prefs.getString('zk-server') ?? '';
   if (saved.isNotEmpty) return saved;
   if (kIsWeb) return Uri.base.origin;
-  return '';
+  return normServer(_builtInServer);
 }
 
 String normServer(String s) {

@@ -25,6 +25,8 @@
 ./pocketbase superuser upsert you@example.com 'пароль'
 ```
 
+Установка на свой сервер (Ubuntu, без домена и белого IP, через Tailscale Funnel) — [deploy/README.md](deploy/README.md).
+
 Первого админа Zakup.KG создаёт разработчик в панели PocketBase: коллекция `admins`, поля phone, name, active = да, пароль.
 Дальше админы добавляют друг друга сами. Телефон записывается полностью, без пробелов: `+996500991620`.
 
