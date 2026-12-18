@@ -21,7 +21,9 @@ class _Tab {
   final IconData icon;
   final Widget Function() page;
   final int Function()? badge;
-  const _Tab(this.key, this.label, this.icon, this.page, [this.badge]);
+  // Кнопка в нижнем меню, которая не открывает раздел, а выполняет действие (сканер QR у доставщика)
+  final void Function(BuildContext)? action;
+  const _Tab(this.key, this.label, this.icon, this.page, [this.badge, this.action]);
 }
 
 class HomeShell extends StatefulWidget {
@@ -31,7 +33,8 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  late final List<_Tab> tabs = switch (app.role) {
+  // Разделы считаются заново при каждой отрисовке: сканер QR у доставщика есть, только пока включена «Доставка по QR»
+  List<_Tab> get tabs => switch (app.role) {
     'supplier' => [
         _Tab('orders', 'Заказы', Icons.receipt_long_outlined, () => const SupplierOrders(), () => app.newOrders),
         _Tab('products', 'Товары', Icons.inventory_2_outlined, () => const SupplierProducts()),
@@ -40,6 +43,7 @@ class _HomeShellState extends State<HomeShell> {
       ],
     'courier' => [
         _Tab('corders', 'Заказы', Icons.receipt_long_outlined, () => const CourierOrders(), () => app.work),
+        if (app.flag('qr_delivery')) _Tab('scan', 'Сканер', Icons.qr_code_scanner, () => const SizedBox.shrink(), null, scanAny),
         _Tab('profile', 'Профиль', Icons.person_outline, () => const ProfileScreen()),
       ],
     _ => [
@@ -50,8 +54,8 @@ class _HomeShellState extends State<HomeShell> {
         _Tab('profile', 'Профиль', Icons.person_outline, () => const ProfileScreen()),
       ],
   };
-  int idx = 0;
-  final Set<int> built = {0};
+  String cur = '';
+  final Set<String> built = {};
 
   @override
   void initState() {
@@ -73,30 +77,41 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void pick(int i) {
+    final t = tabs[i];
+    if (t.action != null) return t.action!(context);
     setState(() {
-      idx = i;
-      built.add(i);
+      cur = t.key;
+      built.add(t.key);
     });
-    tickOf(tabs[i].key).value++;
+    tickOf(t.key).value++;
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: app,
-        builder: (context, _) => Scaffold(
-          body: IndexedStack(index: idx, children: [for (var i = 0; i < tabs.length; i++) built.contains(i) ? tabs[i].page() : const SizedBox.shrink()]),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: idx,
-            onDestinationSelected: pick,
-            destinations: [
-              for (final t in tabs)
-                NavigationDestination(
-                  icon: Badge(isLabelVisible: (t.badge?.call() ?? 0) > 0, label: Text('${t.badge?.call() ?? 0}'), backgroundColor: t.key == 'cart' ? zk(context).green : zk(context).red, child: ZIcon(t.icon)),
-                  label: tr(t.label),
-                ),
-            ],
-          ),
-        ),
+        builder: (context, _) {
+          final ts = tabs;
+          if (cur.isEmpty || !ts.any((t) => t.key == cur && t.action == null)) cur = ts.first.key;
+          built.add(cur);
+          final idx = ts.indexWhere((t) => t.key == cur);
+          return Scaffold(
+            body: IndexedStack(index: idx, children: [for (final t in ts) built.contains(t.key) && t.action == null ? t.page() : const SizedBox.shrink()]),
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: idx,
+              onDestinationSelected: pick,
+              destinations: [
+                for (final t in ts)
+                  NavigationDestination(
+                    icon: t.action != null
+                        // Сканер — заметная круглая кнопка по центру
+                        ? Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: zk(context).green, shape: BoxShape.circle), child: ZIcon(t.icon, color: Colors.white))
+                        : Badge(isLabelVisible: (t.badge?.call() ?? 0) > 0, label: Text('${t.badge?.call() ?? 0}'), backgroundColor: t.key == 'cart' ? zk(context).green : zk(context).red, child: ZIcon(t.icon)),
+                    label: tr(t.label),
+                  ),
+              ],
+            ),
+          );
+        },
       );
 }
 

@@ -2,6 +2,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zakup_kg/core.dart';
 import 'package:zakup_kg/i18n.dart';
+import 'package:zakup_kg/screens/docs.dart';
 
 void main() {
   test('цены и телефоны', () {
@@ -26,5 +27,16 @@ void main() {
     expect(tr('5 позиций'), '5 позиция');
     langN.value = 'ru';
     expect(tr('Корзина'), 'Корзина');
+  });
+  test('QR доставки: id заказа и секретный код', () {
+    final o = {'id': 'abc123def456ghi'};
+    expect(deliveryCode(o, 'k7m2p9xq'), 'ZAKUP-DELIVERY:abc123def456ghi.k7m2p9xq');
+    expect(orderIdFromCode('ZAKUP-DELIVERY:abc123def456ghi.k7m2p9xq'), 'abc123def456ghi');
+    expect(secretFromCode('ZAKUP-DELIVERY:abc123def456ghi.k7m2p9xq'), 'k7m2p9xq');
+    // старый формат без кода: заказ узнаём, кода нет (сервер такую доставку не примет)
+    expect(orderIdFromCode('ZAKUP-DELIVERY:abc123def456ghi'), 'abc123def456ghi');
+    expect(secretFromCode('ZAKUP-DELIVERY:abc123def456ghi'), '');
+    expect(orderIdFromCode('https://example.com'), isNull);
+    expect(orderIdFromCode('ZAKUP-DELIVERY:abc'), isNull);
   });
 }

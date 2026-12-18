@@ -56,19 +56,23 @@ export function payBlock(o) {
 }
 
 // ---------- QR при доставке ----------
-// В коде — id заказа (15 случайных символов), как в приложении: ZAKUP-DELIVERY:<id>. Его видят только магазин,
-// поставщик и доставщик этого заказа, поэтому код нельзя угадать по номеру.
+// В коде — id заказа и секретный код доставки: ZAKUP-DELIVERY:<id>.<код>. Секретный код видит только магазин
+// (коллекция order_secrets); сервер принимает «доставлен» от доставщика только с этим кодом.
 const QR_PREFIX = 'ZAKUP-DELIVERY:';
-export const deliveryCode = o => QR_PREFIX + o.id;
-export function orderIdFromCode(code) {
+export const deliveryCode = (o, secret) => QR_PREFIX + o.id + (secret ? '.' + secret : '');
+function parseQR(code) {
   const c = String(code || '').trim();
   if (!c.startsWith(QR_PREFIX)) return null;
-  const id = c.slice(QR_PREFIX.length);
-  return /^[a-z0-9]{15}$/.test(id) ? id : null;
+  const m = /^([a-z0-9]{15})(?:\.([a-z0-9]{4,20}))?$/.exec(c.slice(QR_PREFIX.length));
+  return m ? { id: m[1], secret: m[2] || '' } : null;
 }
+export const orderIdFromCode = code => { const p = parseQR(code); return p ? p.id : null; };
+export const secretFromCode = code => { const p = parseQR(code); return p ? p.secret : ''; };
+// Секретный код доставки заказа (только для магазина этого заказа)
+export const loadSecret = async o => { try { return (await pb.collection('order_secrets').getOne(o.id)).code || ''; } catch (_) { return ''; } };
 // Карточка с QR у магазина: доставщик сканирует код, когда привёз заказ. Сам код рисуется после вставки (fillQR).
-export const qrCard = o => '<div class="card rise" style="gap:12px;align-items:center"><div class="row" style="gap:8px;align-self:stretch"><svg class="ic" style="color:var(--green)"><use href="#i-qr"/></svg><span class="bold" style="font-size:16px">QR-подтверждение доставки</span></div>' +
-  '<div class="qr-box" data-qr="' + esc(deliveryCode(o)) + '" role="img" aria-label="QR-код заказа" style="background:#fff;padding:12px;border-radius:16px;border:1px solid var(--line);width:234px;height:234px;display:flex;align-items:center;justify-content:center"></div>' +
+export const qrCard = (o, secret) => '<div class="card rise" style="gap:12px;align-items:center"><div class="row" style="gap:8px;align-self:stretch"><svg class="ic" style="color:var(--green)"><use href="#i-qr"/></svg><span class="bold" style="font-size:16px">QR-подтверждение доставки</span></div>' +
+  '<div class="qr-box" data-qr="' + esc(deliveryCode(o, secret)) + '" role="img" aria-label="QR-код заказа" style="background:#fff;padding:12px;border-radius:16px;border:1px solid var(--line);width:234px;height:234px;display:flex;align-items:center;justify-content:center"></div>' +
   '<span class="small muted" style="text-align:center">Покажите код доставщику</span></div>';
 export async function fillQR(root) {
   const boxes = [...root.querySelectorAll('[data-qr]')]; if (!boxes.length) return;

@@ -44,6 +44,8 @@ onRecordCreateRequest((e) => {
 
   e.next();
 
+  z.createDeliveryCode(e.app, r.id);
+
   z.notify(e.app, {
     company: r.getString("supplier"),
     kind: "new_order",
@@ -101,6 +103,15 @@ onRecordUpdateRequest((e) => {
     }
     // Заказ «сразу» без отсрочки при доставке считается оплаченным
     if (from === "in_work" && to === "delivered" && r.getString("payment") !== "defer") r.set("paid", true);
+  }
+  // Доставка по QR: «доставлен» принимается только с секретным кодом из QR в заказе магазина
+  // (delivery_code в теле запроса). Код видит только магазин, поэтому отметить доставку, не побывав у магазина,
+  // нельзя — ни из приложения, ни запросом в обход него. Админ Zakup.KG может без кода.
+  if (from === "in_work" && to === "delivered" && !z.isAdmin(e) && z.setting(e.app, "qr_delivery")) {
+    const body = e.requestInfo().body || {};
+    if (!z.deliveryCodeOk(e.app, r.id, body["delivery_code"])) {
+      throw new BadRequestError("Доставку нужно подтвердить QR-кодом из заказа магазина.");
+    }
   }
   // Админ Zakup.KG может отменить заказ и в работе; причину пишет текстом.
   const adminCancel = z.isAdmin(e) && to === "rejected" && from !== to;

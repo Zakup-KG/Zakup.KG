@@ -46,10 +46,29 @@ String normServer(String s) {
 void Function()? onUnauthorized;
 
 class _Watch extends http.BaseClient {
-  final http.Client inner = http.Client();
+  http.Client inner = http.Client();
+
+  // Повтор чтения при обрыве связи. Пока приложение лежит в фоне, телефон закрывает соединения, и первый запрос
+  // после этого падает («Нет связи с сервером»), хотя сервер работает. Запросы на чтение (GET) повторяем до 2 раз
+  // с новым соединением; изменения (POST, PATCH, DELETE) не повторяем, чтобы не сделать их дважды.
+  Future<http.StreamedResponse> _sendWithRetry(http.BaseRequest request) async {
+    if (request.method != 'GET' || request is! http.Request) return inner.send(request);
+    for (var attempt = 0;; attempt++) {
+      final copy = http.Request(request.method, request.url)..headers.addAll(request.headers)..followRedirects = request.followRedirects;
+      try {
+        return await inner.send(attempt == 0 ? request : copy);
+      } on Exception catch (_) {
+        if (attempt >= 2) rethrow;
+        // Новый клиент — новые соединения. Старый не закрываем: им могут пользоваться другие запросы.
+        inner = http.Client();
+        await Future<void>.delayed(Duration(milliseconds: 300 * (attempt + 1)));
+      }
+    }
+  }
+
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    final r = await inner.send(request);
+    final r = await _sendWithRetry(request);
     if (r.statusCode == 401 && request.headers['Authorization']?.isNotEmpty == true && !request.url.path.endsWith('auth-with-password')) {
       scheduleMicrotask(() => onUnauthorized?.call());
     }
@@ -67,6 +86,18 @@ void initClient() {
 }
 
 String pf(String expr, Map<String, dynamic> params) => pb.filter(expr, params);
+
+// Несколько запросов одновременно. В отличие от (a, b).wait, ошибка приходит как есть (например, «нет связи»),
+// а не обёрнутой в ParallelWaitError: на неё смотрят errText и тихий повтор загрузки.
+Future<(A, B)> both<A, B>(Future<A> a, Future<B> b) async {
+  final r = await Future.wait<Object?>([a, b]);
+  return (r[0] as A, r[1] as B);
+}
+
+Future<(A, B, C)> all3<A, B, C>(Future<A> a, Future<B> b, Future<C> c) async {
+  final r = await Future.wait<Object?>([a, b, c]);
+  return (r[0] as A, r[1] as B, r[2] as C);
+}
 
 // ---------- Ошибки ----------
 const _notUnique = {'inn': 'Такой ИНН уже зарегистрирован', 'phone': 'Этот номер уже зарегистрирован', 'barcode': 'Такой штрихкод уже есть'};

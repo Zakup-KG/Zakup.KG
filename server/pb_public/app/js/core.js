@@ -82,7 +82,7 @@ export const prodPhoto = (p, thumb) => p && p.photos && p.photos.length ? photoU
 export const catName = id => (S.cats.find(c => c.id === id) || {}).name || '';
 // Картинка с увеличением по клику
 export function zimg(src, big, name, cls) {
-  if (!src) return '<span class="pimg' + (cls ? ' ' + cls : '') + '" style="display:grid;place-items:center;color:var(--muted)"><svg class="ic"><use href="#i-camera"/></svg></span>';
+  if (!src) return '<span class="pimg noimg' + (cls ? ' ' + cls : '') + '" style="display:grid;place-items:center;color:var(--muted)"><svg class="ic"><use href="#i-camera"/></svg></span>';
   return '<span class="pimg' + (cls ? ' ' + cls : '') + '" data-zoom="' + esc(big || src) + '" data-zname="' + esc(name || '') + '"><img alt="" loading="lazy" src="' + esc(src) + '"></span>';
 }
 

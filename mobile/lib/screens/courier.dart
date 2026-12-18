@@ -22,16 +22,15 @@ class _CourierOrdersState extends State<CourierOrders> {
   int _k = 0;
 
   Future<(List<int>, List<J>)> load() async {
-    final counts = await Future.wait(CF.map((x) => app.count('orders', x.$3)));
+    final (counts, lr) = await both(Future.wait(CF.map((x) => app.count('orders', x.$3))), pb.collection('orders').getList(page: 1, perPage: 100, filter: CF.firstWhere((x) => x.$1 == f).$3, sort: f == 'work' ? 'delivery_date,created' : f == 'debt' ? 'delivered_at' : '-delivered_at', expand: 'shop,order_items_via_order'));
     app.work = counts[0];
-    final list = (await pb.collection('orders').getList(page: 1, perPage: 100, filter: CF.firstWhere((x) => x.$1 == f).$3, sort: f == 'work' ? 'delivery_date,created' : f == 'debt' ? 'delivered_at' : '-delivered_at', expand: 'shop,order_items_via_order')).items.map((r) => r.toJson()).toList();
+    final list = lr.items.map((r) => r.toJson()).toList();
     return (counts, list);
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(tr('Заказы')), actions: [
-          if (app.flag('qr_delivery')) IconButton(tooltip: tr('Сканировать QR'), icon: const ZIcon(Icons.qr_code_scanner), onPressed: () => scanAny(context)),
           const BellButton(),
         ]),
         body: Column(children: [
@@ -81,13 +80,14 @@ Future<void> scanAny(BuildContext context) async {
   } catch (e) {
     return toast(tr('Этого заказа нет среди ваших заказов'), bad: true);
   }
-  if (context.mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => CourierOrderScreen(id, scanned: true)));
+  if (context.mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => CourierOrderScreen(id, scanned: true, secret: secretFromCode(code))));
 }
 
 class CourierOrderScreen extends StatefulWidget {
   final String id;
   final bool scanned; // открыт после сканирования QR: сразу спросить про оплату
-  const CourierOrderScreen(this.id, {super.key, this.scanned = false});
+  final String secret; // код доставки из QR магазина — сервер требует его при «Доставке по QR»
+  const CourierOrderScreen(this.id, {super.key, this.scanned = false, this.secret = ''});
   @override
   State<CourierOrderScreen> createState() => _CourierOrderScreenState();
 }
@@ -97,30 +97,30 @@ class _CourierOrderScreenState extends State<CourierOrderScreen> {
   late bool askPay = widget.scanned;
 
   /// QR верный: отметить доставку и оплату
-  void payChoice(BuildContext context, J o, Future<void> Function() reload) {
-    if (o['payment'] == 'defer') return done(context, o, true, reload);
+  void payChoice(BuildContext context, J o, Future<void> Function() reload, [String secret = '']) {
+    if (o['payment'] == 'defer') return done(context, o, true, reload, secret);
     sheet(context, (c) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SheetTitle('${tr('QR подтверждён')}: ${tr('заказ №')} ${orderNo(o['number'])}'),
           Muted('${shopOf(o)['name'] ?? ''}, ${fmt(numOf(o['total']))} с', align: TextAlign.center),
           const Gap(14),
-          FilledButton.icon(onPressed: () { Navigator.pop(c); done(context, o, false, reload); }, icon: const ZIcon(Icons.check), label: Text(tr('Доставлен, оплачено'))),
+          FilledButton.icon(onPressed: () { Navigator.pop(c); done(context, o, false, reload, secret); }, icon: const ZIcon(Icons.check), label: Text(tr('Доставлен, оплачено'))),
           const Gap(8),
-          OutlinedButton(onPressed: () { Navigator.pop(c); done(context, o, true, reload); }, child: Text(tr('В отсрочку'))),
+          OutlinedButton(onPressed: () { Navigator.pop(c); done(context, o, true, reload, secret); }, child: Text(tr('В отсрочку'))),
         ]));
   }
 
   Future<void> scan(BuildContext context, J o, Future<void> Function() reload) async {
     final code = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => ScanScreen(hint: '${shopOf(o)['name'] ?? ''}, ${tr('заказ №')} ${orderNo(o['number'])}')));
     if (code == null || !context.mounted) return;
-    if (orderIdFromCode(code) == o['id']) return payChoice(context, o, reload);
+    if (orderIdFromCode(code) == o['id']) return payChoice(context, o, reload, secretFromCode(code));
     toast(tr(orderIdFromCode(code) == null ? 'Это не QR-код заказа Zakup.KG' : 'Это QR-код другого заказа'), bad: true);
   }
 
-  void done(BuildContext context, J o, bool defer, Future<void> Function() reload) {
+  void done(BuildContext context, J o, bool defer, Future<void> Function() reload, [String secret = '']) {
     final ask = defer && o['payment'] != 'defer';
     final text = '${shopOf(o)['name'] ?? ''}, ${fmt(numOf(o['total']))} с. ${defer ? '${ask ? tr('Магазин просит отсрочку.') : ''} ${tr(deferTerms(deferDays(o)))}' : tr('Деньги получены при доставке.')}';
     confirmSheet(context, '${tr('Заказ №')} ${orderNo(o['number'])} ${tr(defer ? 'доставлен в отсрочку?' : 'доставлен и оплачен?')}', text, tr(defer ? 'Да, в отсрочку' : 'Да, оплачено'), () async {
-      final data = defer ? {'status': 'delivered', 'payment': 'defer'} : {'status': 'delivered', 'paid': true};
+      final data = <String, dynamic>{...(defer ? {'status': 'delivered', 'payment': 'defer'} : {'status': 'delivered', 'paid': true}), if (secret.isNotEmpty) 'delivery_code': secret};
       final ok = await act(() => pb.collection('orders').update('${o['id']}', body: data), '${tr('Заказ №')} ${orderNo(o['number'])} ${tr(defer ? 'доставлен в отсрочку' : 'доставлен и оплачен')}');
       if (ok) {
         reload();
@@ -148,7 +148,7 @@ class _CourierOrderScreenState extends State<CourierOrderScreen> {
           // Заказ «сразу»: доставщик отмечает, что получил деньги, или, если магазин попросил, отдаёт в отсрочку.
           if (o['status'] == 'in_work' && askPay) {
             askPay = false;
-            WidgetsBinding.instance.addPostFrameCallback((_) { if (context.mounted) payChoice(context, o, reload); });
+            WidgetsBinding.instance.addPostFrameCallback((_) { if (context.mounted) payChoice(context, o, reload, widget.secret); });
           }
           if (o['status'] == 'in_work' && app.flag('qr_delivery')) {
             // Доставка по QR: доставщик сканирует код в приложении магазина, затем отмечает оплату.
