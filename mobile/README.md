@@ -27,6 +27,31 @@
   .xlsx читается своим кодом (zip + xml), потому что библиотека `excel` падает на файлах с нестандартными форматами
   чисел; .csv — UTF-8 или Windows-1251.
 
+## Подпись Android
+
+Выпуски подписываются постоянным ключом Zakup.KG. Тот же ключ нужен для каждого обновления: телефон ставит новый APK поверх
+старого только с тем же ключом, Google Play тоже его требует. **Потерянный ключ не восстановить** — храните копию.
+
+Ключ создаётся один раз, на любом компьютере с Java (на сервере: `sudo apt install -y openjdk-21-jre-headless`):
+
+```bash
+keytool -genkeypair -v -keystore zakup-release.jks -keyalg RSA -keysize 4096 -validity 10000 -alias zakup
+base64 -w0 zakup-release.jks > zakup-release.b64
+```
+
+Затем GitHub → Settings → Secrets and variables → Actions → **Secrets** → New repository secret, четыре секрета:
+
+| Имя | Значение |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | всё содержимое `zakup-release.b64` |
+| `ANDROID_KEYSTORE_PASSWORD` | пароль, который вы ввели в `keytool` |
+| `ANDROID_KEY_ALIAS` | `zakup` |
+| `ANDROID_KEY_PASSWORD` | тот же пароль |
+
+`zakup-release.jks` и пароль сохраните в надёжном месте (менеджер паролей, флешка), файл `.b64` удалите.
+В репозиторий ключ не попадает: `*.jks` и `key.properties` в `.gitignore`. Шаг «Чей ключ в APK» в Actions показывает
+отпечаток SHA-256 ключа, которым подписан APK. Без секретов сборка подписывается отладочным ключом.
+
 ## Как попробовать
 
 **В браузере на компьютере.** Веб-версия лежит в `server/pb_public/mobile/` и открывается на том же сервере:
