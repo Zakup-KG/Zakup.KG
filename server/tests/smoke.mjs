@@ -166,6 +166,16 @@ ok(delivered.status === 200 && delivered.data.delivered_at, "доставщик 
 const back = await update("orders", orderId, { status: "new" }, sup.token);
 ok(back.status >= 400, "статус назад не идёт");
 
+console.log("Кто видит какие компании");
+await update("companies", selfActive.company.id, { status: "active" }, admin);
+const names = async (token) => ((await list("companies", token)).data.items || []).map((c) => c.name);
+const shopSees = await names(shop.token), otherSees = await names(selfActive.token), supCos = await names(sup.token);
+ok(shopSees.includes("Дистрибьютор") && shopSees.includes("Магазин Ак-Жол"), "магазин видит поставщика и себя", shopSees);
+ok(!shopSees.includes("Хитрый магазин"), "магазин не видит другие магазины", shopSees);
+ok(!otherSees.includes("Магазин Ак-Жол"), "чужой магазин не видит данные магазина", otherSees);
+ok(supCos.includes("Магазин Ак-Жол") && !supCos.includes("Хитрый магазин"), "поставщик видит только магазины своих заказов", supCos);
+ok((await view("companies", shop.company.id, selfActive.token)).status === 404, "карточку чужого магазина не открыть по id");
+
 console.log("Долги и отчёт");
 const debts = await list("debts", shop.token);
 ok(debts.data.items.length === 1 && debts.data.items[0].sum === order.total, "долг магазина = сумма доставленного неоплаченного", debts.data);
