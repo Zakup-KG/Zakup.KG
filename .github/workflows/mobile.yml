@@ -45,10 +45,33 @@ jobs:
         run: |
           flutter analyze --no-fatal-infos
           flutter test
-      - name: Сборка APK
+      # Ключ подписи из секретов репозитория (как создать — mobile/README.md, «Подпись Android»).
+      # Без секретов (например, в PR из форка) APK подписывается отладочным ключом.
+      - name: Ключ подписи
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          flutter build apk --release --dart-define=ZAKUP_SERVER=${{ vars.ZAKUP_SERVER }}
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/zakup-release.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/zakup-release.jks" >> "$GITHUB_ENV"
+            echo "Подпись: ключ Zakup.KG"
+          else
+            echo "::warning::Нет секрета ANDROID_KEYSTORE_BASE64: APK подписан отладочным ключом"
+          fi
+      - name: Сборка APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # Номер сборки — номер запуска в Actions: каждый новый APK «новее» предыдущего
+          flutter build apk --release --build-number=${{ github.run_number }} --dart-define=ZAKUP_SERVER=${{ vars.ZAKUP_SERVER }}
           cp build/app/outputs/flutter-apk/app-release.apk zakup-kg.apk
+          rm -f "$RUNNER_TEMP/zakup-release.jks"
+      - name: Чей ключ в APK
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs zakup-kg.apk | grep -E "certificate DN|SHA-256" || true
       - uses: actions/upload-artifact@v4
         with:
           name: zakup-kg-android
@@ -72,7 +95,7 @@ jobs:
       # они подписывают его сами.
       - name: Сборка IPA
         run: |
-          flutter build ios --release --no-codesign --dart-define=ZAKUP_SERVER=${{ vars.ZAKUP_SERVER }}
+          flutter build ios --release --no-codesign --build-number=${{ github.run_number }} --dart-define=ZAKUP_SERVER=${{ vars.ZAKUP_SERVER }}
           mkdir -p Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
           zip -qr zakup-kg.ipa Payload
