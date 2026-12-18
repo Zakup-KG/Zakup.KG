@@ -8,9 +8,7 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<!-- Сервер в локальной сети работает по http -->
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
+		<!-- Только https. http разрешён лишь к адресам в локальной сети (для разработки с сервером дома) -->
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
