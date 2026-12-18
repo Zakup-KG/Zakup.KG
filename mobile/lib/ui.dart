@@ -363,7 +363,8 @@ class ProdImg extends StatelessWidget {
     final box = Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: z.line)),
+      // Фото — на белом (товары снимают на светлом фоне), а пустое место без фото — в цвет темы, чтобы не слепило
+      decoration: BoxDecoration(color: url.isEmpty ? z.soft : Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: z.line)),
       clipBehavior: Clip.antiAlias,
       padding: const EdgeInsets.all(4),
       child: url.isEmpty ? ZIcon(Icons.photo_camera_outlined, color: z.muted) : Image.network(url, fit: BoxFit.contain, errorBuilder: (_, _, _) => ZIcon(Icons.image_not_supported_outlined, color: z.muted)),
