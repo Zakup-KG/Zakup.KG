@@ -161,7 +161,17 @@ const courierOrders = await list("orders", courierToken);
 ok(courierOrders.data.items.length === 1, "доставщик видит назначенный ему заказ");
 const courierPay = await update("orders", orderId, { paid: true }, courierToken);
 ok(courierPay.status >= 400, "доставщик не отмечает оплату");
-const delivered = await update("orders", orderId, { status: "delivered" }, courierToken);
+// Доставка по QR (включена в настройках): код доставки видит только магазин
+const codeOf = async (id) => (await view("order_secrets", id, shop.token)).data?.code;
+const code1 = await codeOf(orderId);
+ok(typeof code1 === "string" && code1.length >= 6, "магазин видит код доставки своего заказа", code1);
+ok((await view("order_secrets", orderId, courierToken)).status === 404, "доставщик не видит код доставки");
+ok((await view("order_secrets", orderId, sup.token)).status === 404, "поставщик не видит код доставки");
+ok((await list("order_secrets", courierToken)).data.items.length === 0, "доставщик не находит коды списком");
+ok((await update("orders", orderId, { status: "delivered" }, courierToken)).status >= 400, "без QR-кода доставку не отметить");
+ok((await update("orders", orderId, { status: "delivered", delivery_code: "wrongcod" }, courierToken)).status >= 400, "с чужим кодом доставку не отметить");
+ok((await update("orders", orderId, { status: "delivered", delivery_code: orderId }, courierToken)).status >= 400, "номер заказа вместо кода не подходит");
+const delivered = await update("orders", orderId, { status: "delivered", delivery_code: code1 }, courierToken);
 ok(delivered.status === 200 && delivered.data.delivered_at, "доставщик отметил «доставлен»", delivered.data);
 const back = await update("orders", orderId, { status: "new" }, sup.token);
 ok(back.status >= 400, "статус назад не идёт");
@@ -200,7 +210,7 @@ const acceptBy = (id, courierId) => update("orders", id, { status: "in_work", co
 
 const nowId = await placeOrder("now");
 await acceptBy(nowId, courier.data.id);
-const nowDone = await update("orders", nowId, { status: "delivered" }, courierToken);
+const nowDone = await update("orders", nowId, { status: "delivered", delivery_code: await codeOf(nowId) }, courierToken);
 ok(nowDone.status === 200 && nowDone.data.paid === true && !!nowDone.data.paid_at, "заказ «сразу» после доставки сам отмечен оплаченным", nowDone.data);
 const lateDefer = await update("orders", nowId, { payment: "defer" }, courierToken);
 ok(lateDefer.status >= 400, "отсрочку после доставки не поставить");
@@ -211,7 +221,11 @@ ok(lateComment.status >= 400, "причину отказа без отказа �
 
 const deferId = await placeOrder("defer");
 await acceptBy(deferId, courier.data.id);
+// Без «Доставки по QR» код не нужен
+const qrSetting = (await list("settings", admin)).data.items.find((x) => x.key === "qr_delivery");
+await update("settings", qrSetting.id, { enabled: false }, admin);
 const deferDone = await update("orders", deferId, { status: "delivered" }, courierToken);
+await update("settings", qrSetting.id, { enabled: true }, admin);
 ok(deferDone.status === 200 && deferDone.data.paid === false, "заказ в отсрочку после доставки становится долгом", deferDone.data);
 const termAfter = await update("companies", sup.company.id, { payment_defer_days: 10 }, sup.token);
 ok(termAfter.status === 200 && (await view("orders", deferId, shop.token)).data.defer_days === 7, "смена срока у поставщика не меняет срок сделанного заказа");

@@ -198,7 +198,28 @@ function checkDeferDays(company, isNew) {
   }
 }
 
+// Секретный код доставки заказа (для «Доставки по QR»): создаётся вместе с заказом, видит только магазин.
+function createDeliveryCode(app, orderId) {
+  const s = new Record(app.findCollectionByNameOrId("order_secrets"));
+  s.set("id", orderId);
+  s.set("order", orderId);
+  s.set("code", $security.randomStringWithAlphabet(8, "abcdefghjkmnpqrstuvwxyz23456789"));
+  app.save(s);
+}
+
+// Код из запроса совпадает с кодом заказа?
+function deliveryCodeOk(app, orderId, code) {
+  if (!code) return false;
+  try {
+    return app.findRecordById("order_secrets", orderId).getString("code") === String(code).trim();
+  } catch (_) {
+    return false;
+  }
+}
+
 module.exports = {
+  createDeliveryCode,
+  deliveryCodeOk,
   checkDeferDays,
   DEFER_DAYS_DEFAULT,
   DEFER_DAYS_MAX,

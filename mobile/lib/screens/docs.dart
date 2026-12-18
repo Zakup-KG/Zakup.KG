@@ -16,21 +16,39 @@ import '../ui.dart';
 // =====================================================================
 //                         QR ПРИ ДОСТАВКЕ
 // =====================================================================
-// В коде — id заказа (15 случайных символов). Его видят только магазин, поставщик и доставщик этого заказа,
-// поэтому код нельзя угадать по номеру заказа.
+// В коде — id заказа и секретный код доставки: ZAKUP-DELIVERY:<id>.<код>. Секретный код видит только магазин
+// (коллекция order_secrets); сервер принимает «доставлен» от доставщика только с этим кодом.
 const _qrPrefix = 'ZAKUP-DELIVERY:';
-String deliveryCode(J o) => '$_qrPrefix${o['id']}';
-String? orderIdFromCode(String code) {
+String deliveryCode(J o, [String secret = '']) => '$_qrPrefix${o['id']}${secret.isNotEmpty ? '.$secret' : ''}';
+RegExpMatch? _parseQR(String code) {
   final c = code.trim();
   if (!c.startsWith(_qrPrefix)) return null;
-  final id = c.substring(_qrPrefix.length);
-  return RegExp(r'^[a-z0-9]{15}$').hasMatch(id) ? id : null;
+  return RegExp(r'^([a-z0-9]{15})(?:\.([a-z0-9]{4,20}))?$').firstMatch(c.substring(_qrPrefix.length));
 }
+String? orderIdFromCode(String code) => _parseQR(code)?.group(1);
+String secretFromCode(String code) => _parseQR(code)?.group(2) ?? '';
 
-/// Код у магазина: доставщик сканирует его, когда привёз заказ.
-class DeliveryQr extends StatelessWidget {
+/// Код у магазина: доставщик сканирует его, когда привёз заказ. В коде — секрет доставки, его грузим с сервера.
+class DeliveryQr extends StatefulWidget {
   final J o;
   const DeliveryQr(this.o, {super.key});
+  @override
+  State<DeliveryQr> createState() => _DeliveryQrState();
+}
+
+class _DeliveryQrState extends State<DeliveryQr> {
+  String? secret;
+
+  @override
+  void initState() {
+    super.initState();
+    pb.collection('order_secrets').getOne('${widget.o['id']}').then((r) {
+      if (mounted) setState(() => secret = r.data['code']?.toString() ?? '');
+    }, onError: (_) {
+      if (mounted) setState(() => secret = '');
+    });
+  }
+
   @override
   Widget build(BuildContext context) => ZCard(
         child: Column(children: [
@@ -39,7 +57,9 @@ class DeliveryQr extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: zk(context).line)),
-            child: QrImageView(data: deliveryCode(o), size: 210, backgroundColor: Colors.white, semanticsLabel: tr('QR-код заказа')),
+            child: secret == null
+                ? const SizedBox(width: 210, height: 210, child: Center(child: CircularProgressIndicator()))
+                : QrImageView(data: deliveryCode(widget.o, secret!), size: 210, backgroundColor: Colors.white, semanticsLabel: tr('QR-код заказа')),
           ),
           const Gap(10),
           Muted(tr('Покажите код доставщику'), align: TextAlign.center, size: 14),
