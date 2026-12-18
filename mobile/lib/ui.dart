@@ -491,7 +491,9 @@ class Loader<T> extends StatefulWidget {
   final Widget Function(BuildContext, T, Future<void> Function() reload) build;
   final List<Listenable> listen;
   final Object? keyValue;
-  const Loader({super.key, required this.load, required this.build, this.listen = const [], this.keyValue});
+  /// Имя для памяти: экран, открытый снова, сразу показывает прошлые данные, а свежие подгружает в фоне.
+  final String? cache;
+  const Loader({super.key, required this.load, required this.build, this.listen = const [], this.keyValue, this.cache});
   @override
   State<Loader<T>> createState() => _LoaderState<T>();
 }
@@ -502,11 +504,22 @@ class _LoaderState<T> extends State<Loader<T>> {
   bool loading = true;
   int _gen = 0;
 
+  String? get _key => widget.cache == null ? null : '${widget.cache}|${widget.keyValue}';
+  T? get _cached {
+    final k = _key, v = k == null ? null : screenCache[k];
+    return v is T ? v : null;
+  }
+
   @override
   void initState() {
     super.initState();
     for (final l in widget.listen) {
       l.addListener(_quiet);
+    }
+    final c = _cached;
+    if (c != null) {
+      data = c;
+      loading = false;
     }
     reload();
   }
@@ -515,6 +528,8 @@ class _LoaderState<T> extends State<Loader<T>> {
   void didUpdateWidget(covariant Loader<T> old) {
     super.didUpdateWidget(old);
     if (old.keyValue != widget.keyValue) {
+      final c = _cached;
+      if (c != null) data = c;
       reload();
     }
   }
@@ -543,6 +558,8 @@ class _LoaderState<T> extends State<Loader<T>> {
       final d = await widget.load();
       if (!mounted || g != _gen) return;
       _fails = 0;
+      final k = _key;
+      if (k != null) screenCache[k] = d;
       setState(() {
         data = d;
         err = null;

@@ -82,6 +82,13 @@ class _RootState extends State<Root> {
   Future<void> boot() async {
     final started = DateTime.now();
     if (offline) setState(() => offline = false);
+    // Вход и данные компании сохранены с прошлого раза: открываем сразу, проверяем в фоне.
+    if (app.restoreSession()) {
+      await Future<void>.delayed(const Duration(milliseconds: 600)); // заставка не мелькает
+      if (mounted) setState(() => booting = false);
+      _refreshSession();
+      return;
+    }
     final r = pb.authStore.record;
     if (pb.authStore.isValid && r != null && r.collectionName == 'users') {
       for (var attempt = 0;; attempt++) {
@@ -103,12 +110,30 @@ class _RootState extends State<Root> {
         }
       }
     }
-    // Заставку показываем хотя бы 1,2 с, чтобы анимация не мелькала
-    final left = const Duration(milliseconds: 1200) - DateTime.now().difference(started);
+    // Заставку показываем хотя бы 0,6 с, чтобы анимация не мелькала
+    final left = const Duration(milliseconds: 600) - DateTime.now().difference(started);
     if (left > Duration.zero) await Future<void>.delayed(left);
     if (mounted) setState(() => booting = false);
     if (!booting && serverURL().isEmpty && mounted) {
       WidgetsBinding.instance.addPostFrameCallback((_) => serverSheet(context, required: true));
+    }
+  }
+
+  // Фоновая проверка входа после быстрого запуска. Нет связи — пробуем снова (5, 10, 20 с, затем раз в минуту),
+  // приложение тем временем работает с сохранённым входом. Вход больше не действует — экран входа.
+  Future<void> _refreshSession([int attempt = 0]) async {
+    try {
+      await pb.collection('users').authRefresh();
+      await app.afterLogin();
+    } catch (e) {
+      if (app.me == null) return;
+      if (errStatus(e) == 0) {
+        final wait = Duration(seconds: attempt < 3 ? 5 << attempt : 60);
+        Future<void>.delayed(wait, () { if (mounted && app.me != null) _refreshSession(attempt + 1); });
+        return;
+      }
+      // 401 уже обработан (onUnauthorized); остальные ответы (аккаунт заблокирован) — тоже на вход
+      if (app.me != null) onUnauthorized?.call();
     }
   }
 

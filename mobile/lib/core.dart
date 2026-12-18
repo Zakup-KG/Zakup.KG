@@ -16,6 +16,9 @@ typedef J = Map<String, dynamic>;
 late SharedPreferences prefs;
 late PocketBase pb;
 
+// Последние данные экранов (Loader с cache:), только в памяти до закрытия приложения. Чистится при выходе из аккаунта.
+final Map<String, Object?> screenCache = {};
+
 // ---------- Адрес сервера ----------
 // Веб-версия лежит на том же сервере, что и PocketBase (pb_public/mobile), поэтому адрес берётся из страницы.
 // В приложении на телефоне адрес вводится один раз на экране входа, например http://192.168.1.10:8090.

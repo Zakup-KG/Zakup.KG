@@ -257,6 +257,7 @@ class _BrowseState extends State<_Browse> {
           child: ListenableBuilder(
             listenable: app,
             builder: (context, _) => Loader<({List<J> items, int total})>(
+              cache: 'browse-${widget.feed}',
               keyValue: _k,
               load: load,
               listen: [tickOf(key)],
@@ -629,6 +630,7 @@ class _ShopOrdersState extends State<ShopOrders> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(tr('Мои заказы')), actions: const [BellButton()]),
         body: Loader<({List<int> counts, List<J> items, int total})>(
+          cache: 'shop-orders',
           keyValue: _k,
           load: load,
           listen: [tickOf('sorders'), app.ordersTick],
@@ -664,6 +666,7 @@ class ShopOrderScreen extends StatelessWidget {
   const ShopOrderScreen(this.id, {super.key});
   @override
   Widget build(BuildContext context) => Loader<J>(
+        cache: 'order:$id',
         load: () async => (await pb.collection('orders').getOne(id, expand: ORDER_EXPAND)).toJson(),
         listen: [app.ordersTick],
         build: (context, o, reload) {
