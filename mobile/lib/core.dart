@@ -66,9 +66,30 @@ class _Watch extends http.BaseClient {
     }
   }
 
+  // Соединение живёт, пока запросы идут подряд. После 10 с тишины (приложение в фоне, экран выключен) телефон или сеть
+  // могли его оборвать, и первая отправка (POST) упала бы: открываем новое заранее.
+  DateTime _last = DateTime.now();
+  int _busy = 0;
+
+  @override
+  void close() => inner.close();
+
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    final r = await _sendWithRetry(request);
+    final now = DateTime.now();
+    if (now.difference(_last) > const Duration(seconds: 10)) {
+      final old = inner;
+      inner = http.Client();
+      if (_busy == 0) old.close();
+    }
+    _last = now;
+    _busy++;
+    final http.StreamedResponse r;
+    try {
+      r = await _sendWithRetry(request);
+    } finally {
+      _busy--;
+    }
     if (r.statusCode == 401 && request.headers['Authorization']?.isNotEmpty == true && !request.url.path.endsWith('auth-with-password')) {
       scheduleMicrotask(() => onUnauthorized?.call());
     }
@@ -82,7 +103,12 @@ void initClient() {
     initial: prefs.getString('zk_app_auth'),
     clear: () async => prefs.remove('zk_app_auth'),
   );
-  pb = PocketBase(serverURL(), authStore: store, httpClientFactory: _Watch.new);
+  // Одно соединение на все запросы (reuseHTTPClient). Без этого PocketBase открывает новое https-соединение на каждый
+  // запрос: через Tailscale Funnel это ~0,8 с только на установку соединения, экраны из 3–4 запросов грузились секундами.
+  try {
+    pb.close(); // при смене адреса сервера (сборка для разработки) закрыть старое соединение
+  } catch (_) {}
+  pb = PocketBase(serverURL(), authStore: store, httpClientFactory: _Watch.new, reuseHTTPClient: true);
 }
 
 String pf(String expr, Map<String, dynamic> params) => pb.filter(expr, params);
