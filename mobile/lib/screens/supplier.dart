@@ -14,6 +14,7 @@ import '../ui.dart';
 import 'auth.dart';
 import 'docs.dart';
 import 'home.dart';
+import 'price_import_screen.dart';
 import 'shop.dart' show viewBtn, gridView;
 
 // =====================================================================
@@ -43,9 +44,8 @@ class _SupplierOrdersState extends State<SupplierOrders> {
   int page = 1, _k = 0;
 
   Future<({List<int> counts, List<J> items, int total})> load() async {
-    final counts = await Future.wait(FILTERS.map((x) => app.count('orders', x.$3)));
+    final (counts, r) = await both(Future.wait(FILTERS.map((x) => app.count('orders', x.$3))), pb.collection('orders').getList(page: 1, perPage: page * 30, filter: FILTERS.firstWhere((x) => x.$1 == f).$3, sort: SORT[f], expand: 'shop,order_items_via_order'));
     app.newOrders = counts[0];
-    final r = await pb.collection('orders').getList(page: 1, perPage: page * 30, filter: FILTERS.firstWhere((x) => x.$1 == f).$3, sort: SORT[f], expand: 'shop,order_items_via_order');
     return (counts: counts, items: r.items.map((x) => x.toJson()).toList(), total: r.totalItems);
   }
 
@@ -134,13 +134,16 @@ class _SupplierOrderScreenState extends State<SupplierOrderScreen> {
   bool busy = false, first = true;
 
   Future<J> load() async {
-    final r = (await pb.collection('orders').getOne(widget.id, expand: ORDER_EXPAND)).toJson();
+    // Заказ и доставщики грузятся одновременно
+    final cF = couriers.isEmpty ? loadCouriers().catchError((_) => <J>[]) : Future.value(couriers);
+    final (rec, cs) = await both(pb.collection('orders').getOne(widget.id, expand: ORDER_EXPAND), cF);
+    final r = rec.toJson();
+    couriers = cs;
     if (first) {
       first = false;
       pickDay = r['status'] == 'new' && r['urgent'] == true ? 0 : null;
       pickCourier = '${r['courier'] ?? ''}'.isEmpty ? null : '${r['courier']}';
     }
-    if (couriers.isEmpty) couriers = await loadCouriers().catchError((_) => <J>[]);
     o = r;
     return r;
   }
@@ -382,13 +385,14 @@ class _SupplierProductsState extends State<SupplierProducts> {
 
   @override
   Widget build(BuildContext context) {
-    final grid = (prefs.getString('zk-v-products') ?? 'list') == 'grid';
+    // Тот же вид по умолчанию, что у кнопки «списком / блоками» (раньше кнопка и экран расходились)
+    final grid = gridView('products');
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Товары')), actions: [viewBtn('products', () => setState(() {})), const BellButton()]),
+      appBar: AppBar(title: Text(tr('Товары')), actions: [TopBtn(Icons.table_view_outlined, tooltip: tr('Загрузить прайс из Excel'), onPressed: () => priceImportSheet(context)), viewBtn('products', () => setState(() {})), const BellButton()]),
       floatingActionButton: FloatingActionButton.extended(onPressed: add, icon: const ZIcon(Icons.add), label: Text(tr('Добавить товар'))),
       body: Column(children: [
         pendingBanner(context, 'supplier', app.co),
-        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 10), child: TextField(controller: search, onChanged: (_) => _t = debounce(_t, () => setState(() { page = 1; _k++; })), decoration: searchDeco(context, tr('Название или штрихкод')))),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 10), child: TextField(controller: search, onChanged: (_) => _t = debounce(_t, () => setState(() { page = 1; _k++; })), decoration: searchDeco(context, tr('Название или штрихкод')))),
         Expanded(child: Loader<({List<J> items, int total})>(
           keyValue: _k,
           load: load,
@@ -397,7 +401,7 @@ class _SupplierProductsState extends State<SupplierProducts> {
             final cards = [for (final p in d.items) _card(context, p, grid)];
             return pullList(onRefresh: reload, padding: const EdgeInsets.fromLTRB(16, 0, 16, 90), children: [
               if (d.items.isEmpty) EmptyBox(search.text.isEmpty ? Icons.inventory_2_outlined : Icons.search, tr(search.text.isEmpty ? 'Товаров пока нет. Нажмите «Добавить товар»' : 'Ничего не найдено')),
-              if (grid) GridView.count(crossAxisCount: MediaQuery.of(context).size.width > 600 ? 3 : 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: .62, children: cards) else ...spaced(cards, 10),
+              if (grid) EqualRows(columns: MediaQuery.of(context).size.width > 600 ? 3 : 2, children: cards) else ...spaced(cards, 10),
               if (d.total > d.items.length) Padding(padding: const EdgeInsets.only(top: 12), child: OutlinedButton(onPressed: () => setState(() { page++; _k++; }), child: Text('${tr('Показать ещё')} (${d.items.length} ${tr('из')} ${d.total})'))),
             ]);
           },
@@ -578,7 +582,7 @@ class _ProductEditorState extends State<ProductEditor> {
           ),
         ),
         label('Категория'),
-        Wrap(spacing: 8, runSpacing: 8, children: [for (final k in app.cats) ChoiceChip(label: Text(tr('${k['name']}')), selected: k['id'] == cat, onSelected: (_) => setState(() => cat = '${k['id']}'))]),
+        CategoryField(value: cat, onChanged: (v) => setState(() => cat = v)),
         label('Объём или вес'),
         TextField(controller: vol, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')), LengthLimitingTextInputFormatter(7)], decoration: const InputDecoration(hintText: '1')),
         const Gap(8),
@@ -623,7 +627,7 @@ class _CouriersScreenState extends State<CouriersScreen> {
   List<J> all = [];
 
   Future<(List<J>, Map<String, int>)> load() async {
-    final r = (await loadCouriers(), await busyCouriers());
+    final r = await both(loadCouriers(), busyCouriers());
     all = r.$1;
     busy = r.$2;
     sel.removeWhere((id) => !all.any((c) => c['id'] == id));
@@ -673,7 +677,7 @@ class _CouriersScreenState extends State<CouriersScreen> {
       ),
       body: Column(children: [
         pendingBanner(context, 'supplier', app.co),
-        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 10), child: TextField(controller: search, onChanged: (_) => setState(() {}), decoration: searchDeco(context, tr('Поиск')))),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 10), child: TextField(controller: search, onChanged: (_) => setState(() {}), decoration: searchDeco(context, tr('Поиск')))),
         Expanded(child: Loader<(List<J>, Map<String, int>)>(
           keyValue: _k,
           load: load,
@@ -777,8 +781,8 @@ class _CourierDetailState extends State<CourierDetail> {
 
   Future<(List<int>, List<J>)> load() async {
     final base = pf('courier = {:c}', {'c': c['id']});
-    final counts = await Future.wait(F.map((x) => app.count('orders', '$base && ${x.$3}')));
-    final list = (await pb.collection('orders').getList(page: 1, perPage: 50, filter: '$base && ${F.firstWhere((x) => x.$1 == f).$3}', sort: f == 'work' ? 'delivery_date' : '-delivered_at', expand: 'shop,order_items_via_order')).items.map((r) => r.toJson()).toList();
+    final (counts, lr) = await both(Future.wait(F.map((x) => app.count('orders', '$base && ${x.$3}'))), pb.collection('orders').getList(page: 1, perPage: 50, filter: '$base && ${F.firstWhere((x) => x.$1 == f).$3}', sort: f == 'work' ? 'delivery_date' : '-delivered_at', expand: 'shop,order_items_via_order'));
+    final list = lr.items.map((r) => r.toJson()).toList();
     return (counts, list);
   }
 
@@ -849,8 +853,8 @@ class _ReportScreenState extends State<ReportScreen> {
 
   Future<J> load() async {
     final period = per > 0 ? ' && ${pf('created >= {:d}', {'d': DateTime.now().subtract(Duration(days: per)).toUtc()})}' : '';
-    final orders = (await pb.collection('orders').getFullList(filter: "status != 'new'$period", sort: '-created', expand: 'shop,order_items_via_order')).map((r) => r.toJson()).toList();
-    final debts = await pb.collection('orders').getFullList(filter: "status = 'delivered' && paid = false", fields: 'total');
+    final (or0, debts) = await both(pb.collection('orders').getFullList(filter: "status != 'new'$period", sort: '-created', expand: 'shop,order_items_via_order'), pb.collection('orders').getFullList(filter: "status = 'delivered' && paid = false", fields: 'total'));
+    final orders = or0.map((r) => r.toJson()).toList();
     final done = orders.where((o) => o['status'] == 'delivered').toList();
     final sum = done.fold<num>(0, (a, o) => a + numOf(o['total']));
     final prods = <String, num>{}, qty = <String, num>{}, unit = <String, String>{}, shops = <String, ({String name, int n, num s})>{};
@@ -935,6 +939,66 @@ class _ReportScreenState extends State<ReportScreen> {
           ]),
         )),
       ]),
+    );
+  }
+}
+
+/// Категория товара: поле с подсказками. Вводите буквы — в списке остаются подходящие категории
+/// (сначала те, что начинаются с введённого). Выбранная категория — та, что выбрана из списка.
+class CategoryField extends StatelessWidget {
+  final String value;
+  final ValueChanged<String> onChanged;
+  const CategoryField({super.key, required this.value, required this.onChanged});
+
+  static String _n(String s) => s.toLowerCase().replaceAll('ё', 'е').trim();
+  static String _name(J c) => tr('${c['name']}');
+
+  @override
+  Widget build(BuildContext context) {
+    final cur = app.cats.firstWhere((c) => c['id'] == value, orElse: () => {});
+    return Autocomplete<J>(
+      initialValue: TextEditingValue(text: cur.isEmpty ? '' : _name(cur)),
+      displayStringForOption: _name,
+      optionsBuilder: (v) {
+        final q = _n(v.text);
+        if (q.isEmpty) return app.cats;
+        final starts = app.cats.where((c) => _n(_name(c)).startsWith(q) || _n('${c['name']}').startsWith(q));
+        final has = app.cats.where((c) => !starts.contains(c) && (_n(_name(c)).contains(q) || _n('${c['name']}').contains(q)));
+        return [...starts, ...has];
+      },
+      onSelected: (c) {
+        FocusManager.instance.primaryFocus?.unfocus();
+        onChanged('${c['id']}');
+      },
+      fieldViewBuilder: (context, ctrl, focus, submit) => TextField(
+        controller: ctrl,
+        focusNode: focus,
+        onChanged: (t) {
+          // Текст изменили — категория не выбрана, пока не выберут из списка (или текст точно совпал с названием)
+          final exact = app.cats.where((c) => _n(_name(c)) == _n(t) || _n('${c['name']}') == _n(t));
+          onChanged(exact.length == 1 ? '${exact.first['id']}' : '');
+        },
+        onSubmitted: (_) => submit(),
+        decoration: InputDecoration(
+          hintText: tr('Начните вводить, например «мол»'),
+          prefixIcon: const ZIcon(Icons.category_outlined),
+          suffixIcon: value.isNotEmpty ? Icon(Icons.check_circle, color: zk(context).green) : null,
+        ),
+      ),
+      optionsViewBuilder: (context, select, options) => Align(
+        alignment: Alignment.topLeft,
+        child: Material(
+          elevation: 6,
+          borderRadius: BorderRadius.circular(14),
+          color: Theme.of(context).colorScheme.surfaceContainerHigh,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: 280, maxWidth: MediaQuery.of(context).size.width - 32),
+            child: ListView(padding: const EdgeInsets.symmetric(vertical: 6), shrinkWrap: true, children: [
+              for (final c in options) ListTile(dense: true, title: Text(_name(c), style: const TextStyle(fontWeight: FontWeight.w600)), onTap: () => select(c)),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -73,14 +73,18 @@ class LangSwitch extends StatelessWidget {
   final bool short;
   const LangSwitch({super.key, this.short = true});
   @override
-  Widget build(BuildContext context) => SegmentedButton<String>(
-        showSelectedIcon: false,
-        segments: [
-          ButtonSegment(value: 'ru', label: Text(short ? 'Рус' : tr('Русский'))),
-          ButtonSegment(value: 'ky', label: Text(short ? 'Кыр' : 'Кыргызча')),
-        ],
-        selected: {lang},
-        onSelectionChanged: (s) => app.setLang(s.first),
+  // Перерисовывается при смене языка: иначе подсветка оставалась на старом языке и обратно не переключалось.
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+        valueListenable: langN,
+        builder: (context, l, _) => SegmentedButton<String>(
+          showSelectedIcon: false,
+          segments: [
+            ButtonSegment(value: 'ru', label: Text(short ? 'Рус' : tr('Русский'))),
+            ButtonSegment(value: 'ky', label: Text(short ? 'Кыр' : 'Кыргызча')),
+          ],
+          selected: {l},
+          onSelectionChanged: (s) => app.setLang(s.first),
+        ),
       );
 }
 
@@ -196,7 +200,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RegisterScreen())), child: Text(tr('Зарегистрироваться'))),
                 ]),
                 const Gap(18),
-                if (!kIsWeb || prefs.getString('zk-server') != null)
+                if (!serverBuiltIn && (!kIsWeb || prefs.getString('zk-server') != null))
                   Center(
                     child: TextButton.icon(
                       onPressed: () async { await serverSheet(context); if (mounted) setState(() {}); },
@@ -447,7 +451,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         leading: complete && widget.complete ? IconButton(icon: const ZIcon(Icons.arrow_back), onPressed: () => app.logout()) : null,
       ),
       body: ListView(padding: const EdgeInsets.all(20), children: [
-        Text(tr(complete ? 'Осталось указать данные компании' : 'Добро пожаловать в B2B платформу!'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+        Text(tr(complete ? 'Осталось указать данные компании' : 'Добро пожаловать в B2B платформу!'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
         const Gap(14),
         if (!complete) ...[
           SegmentedButton<String>(

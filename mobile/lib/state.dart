@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:pocketbase/pocketbase.dart';
 
 import 'core.dart';
@@ -119,6 +120,8 @@ class AppState extends ChangeNotifier {
       pb.collection('users').update(uid, body: {'language': l}).then((u) { me = u.toJson(); }, onError: (_) {});
     }
     notifyListeners();
+    // Перерисовать все экраны: тексты переводятся при отрисовке, а не все экраны слушают смену языка.
+    WidgetsBinding.instance.reassembleApplication();
   }
 
   // ---------- Корзина (хранится на телефоне для каждого аккаунта) ----------

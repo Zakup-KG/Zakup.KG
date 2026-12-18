@@ -30,6 +30,8 @@ onRecordCreateRequest((e) => {
   r.set("status", "new");
   r.set("total", 0);
   if (r.getString("payment") !== "defer") r.set("payment", "now");
+  // Срок отсрочки заказ берёт у поставщика и хранит у себя: дальнейшая смена срока его не трогает.
+  r.set("defer_days", supplier.getInt("payment_defer_days") || z.DEFER_DAYS_DEFAULT);
   r.set("paid", false);
   r.set("paid_at", "");
   r.set("accepted_at", "");
@@ -41,6 +43,8 @@ onRecordCreateRequest((e) => {
   r.set("reject_comment", "");
 
   e.next();
+
+  z.createDeliveryCode(e.app, r.id);
 
   z.notify(e.app, {
     company: r.getString("supplier"),
@@ -70,7 +74,7 @@ onRecordUpdateRequest((e) => {
   const changed = (f) => String(r.get(f)) !== String(old.get(f));
 
   // Эти поля ставит только сервер (ниже): значения из запроса не принимаются.
-  for (const f of ["courier_name", "accepted_at", "delivered_at", "paid_at"]) r.set(f, old.get(f));
+  for (const f of ["courier_name", "accepted_at", "delivered_at", "paid_at", "defer_days"]) r.set(f, old.get(f));
   // Дата поставки — только при принятии заказа или у заказа в работе; причина отказа — только при отказе.
   if (changed("delivery_date") && to !== "in_work") {
     throw new BadRequestError("Дату поставки можно указать только при принятии заказа или у заказа в работе.");
@@ -99,6 +103,15 @@ onRecordUpdateRequest((e) => {
     }
     // Заказ «сразу» без отсрочки при доставке считается оплаченным
     if (from === "in_work" && to === "delivered" && r.getString("payment") !== "defer") r.set("paid", true);
+  }
+  // Доставка по QR: «доставлен» принимается только с секретным кодом из QR в заказе магазина
+  // (delivery_code в теле запроса). Код видит только магазин, поэтому отметить доставку, не побывав у магазина,
+  // нельзя — ни из приложения, ни запросом в обход него. Админ Zakup.KG может без кода.
+  if (from === "in_work" && to === "delivered" && !z.isAdmin(e) && z.setting(e.app, "qr_delivery")) {
+    const body = e.requestInfo().body || {};
+    if (!z.deliveryCodeOk(e.app, r.id, body["delivery_code"])) {
+      throw new BadRequestError("Доставку нужно подтвердить QR-кодом из заказа магазина.");
+    }
   }
   // Админ Zakup.KG может отменить заказ и в работе; причину пишет текстом.
   const adminCancel = z.isAdmin(e) && to === "rejected" && from !== to;

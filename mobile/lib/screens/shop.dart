@@ -45,7 +45,7 @@ class ShopCard extends StatelessWidget {
                   _mini(Icons.add, () { inCart.q++; app.saveCart(); }, z),
                 ]),
               )
-            : AddBtn(onTap: () { app.addToCart('${p['id']}', 1, false); toast('${tr('В корзине:')} ${p['name']}, ${supName(p)}'); });
+            : AddBtn(onTap: () => app.addToCart('${p['id']}', 1, false));
     final flag = isNew(p) ? const Padding(padding: EdgeInsets.only(bottom: 4), child: Pill('Новинка', 'new')) : const SizedBox.shrink();
     final img = ProdImg(prodPhoto(p), big: prodPhoto(p, '600x0'), name: nameVol(p), size: grid ? 120 : 72);
     final open = () => Navigator.push(context, MaterialPageRoute(builder: (_) => ItemScreen('${p['id']}')));
@@ -366,10 +366,8 @@ class _ItemScreenState extends State<ItemScreen> {
               if (widget.cartItem != null) {
                 widget.cartItem!..q = q..urgent = urgent;
                 app.saveCart();
-                toast(tr('Корзина обновлена'));
               } else {
                 app.addToCart(widget.id, q, urgent);
-                toast(tr(urgent ? 'Добавлено в корзину, срочно на сегодня' : 'Добавлено в корзину'));
               }
               Navigator.pop(context);
             },
@@ -404,6 +402,17 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   bool ok(CartItem c) { final p = app.prod[c.pid]; return p != null && p['in_stock'] == true && p['gone'] != true; }
+  // Условия отсрочки в корзине: срок у каждого поставщика свой.
+  String deferCartText() {
+    final sups = <String, (String, int)>{};
+    for (final c in app.cart.where(ok)) {
+      final p = app.prod[c.pid]!, co = ex(p, 'supplier');
+      sups['${p['supplier']}'] = ('${co['name'] ?? 'Поставщик'}', supDeferDays(co));
+    }
+    final days = sups.values.map((x) => x.$2).toSet();
+    if (days.length <= 1) return deferTerms(days.isEmpty ? DEFER_DAYS : days.first);
+    return 'Отсрочка с доставки: ${sups.values.map((x) => '${x.$1} — ${x.$2} дн.').join('; ')}. Долг можно погасить досрочно.';
+  }
 
   Future<void> send() async {
     if (!app.flag('accept_orders')) return toast(tr('Приём заказов временно остановлен'));
@@ -475,7 +484,7 @@ class _CartScreenState extends State<CartScreen> {
                 const Gap(8),
                 SegmentedButton<String>(showSelectedIcon: false, segments: [ButtonSegment(value: 'now', label: Text(tr('Сразу'))), ButtonSegment(value: 'defer', label: Text(tr('В отсрочку')))], selected: {app.payMode}, onSelectionChanged: (s) => app.payMode = s.first),
                 const Gap(6),
-                Muted(tr(app.payMode == 'now' ? 'Оплата при получении заказа' : DEFER_TERMS), size: 12),
+                Muted(tr(app.payMode == 'now' ? 'Оплата при получении заказа' : deferCartText()), size: 12),
               ])),
             ]);
           },
@@ -531,7 +540,7 @@ class _CartScreenState extends State<CartScreen> {
           if (app.flag('urgent_orders') && !off)
             FilterChip(
               selected: c.urgent,
-              onSelected: (v) { c.urgent = v; app.saveCart(); toast(tr(v ? 'Срочно, привезти сегодня' : 'Обычный заказ')); },
+              onSelected: (v) { c.urgent = v; app.saveCart(); },
               avatar: ZIcon(Icons.local_fire_department, size: 16, color: c.urgent ? Colors.white : z.warn),
               label: Text(tr('СРОЧНО')),
               selectedColor: z.warn,
@@ -612,8 +621,7 @@ class _ShopOrdersState extends State<ShopOrders> {
   int page = 1, _k = 0;
 
   Future<({List<int> counts, List<J> items, int total})> load() async {
-    final counts = await Future.wait(SO_F.map((f) => app.count('orders', f.$3)));
-    final r = await pb.collection('orders').getList(page: 1, perPage: page * 30, filter: SO_F.firstWhere((f) => f.$1 == ShopOrders.filter).$3, sort: '-created', expand: 'supplier,reject_reason');
+    final (counts, r) = await both(Future.wait(SO_F.map((f) => app.count('orders', f.$3))), pb.collection('orders').getList(page: 1, perPage: page * 30, filter: SO_F.firstWhere((f) => f.$1 == ShopOrders.filter).$3, sort: '-created', expand: 'supplier,reject_reason'));
     return (counts: counts, items: r.items.map((x) => x.toJson()).toList(), total: r.totalItems);
   }
 
@@ -637,6 +645,20 @@ class _ShopOrdersState extends State<ShopOrders> {
       );
 }
 
+// Повторить заказ: все товары заказа падают в корзину, магазин сам убирает лишнее или меняет количество.
+void reorder(BuildContext context, J o) {
+  for (final l in items(o)) {
+    final pid = '${l['product'] ?? ''}';
+    if (pid.isEmpty) continue;
+    final q = numOf(l['qty']).round();
+    app.addToCart(pid, q < 1 ? 1 : q, false);
+  }
+  toast(tr('Товары заказа в корзине. Уберите лишнее или измените количество'));
+  Navigator.popUntil(context, (r) => r.isFirst);
+  tabN.value = '';
+  tabN.value = 'cart';
+}
+
 class ShopOrderScreen extends StatelessWidget {
   final String id;
   const ShopOrderScreen(this.id, {super.key});
@@ -653,6 +675,8 @@ class ShopOrderScreen extends StatelessWidget {
               if (o['status'] == 'rejected') InfoLine(Icons.close, '${tr(r.admin ? 'Заказ отменён Zakup.KG:' : 'Поставщик отклонил заказ:')} ${r.text}', kind: 'red'),
               if (o['status'] == 'in_work' && '${o['courier_name'] ?? ''}'.isNotEmpty) InfoLine(Icons.local_shipping_outlined, '${tr('Доставит')} ${o['courier_name']}, ${tr('поставка')} ${dmy(o['delivery_date'])}'),
               OrderItemsCard(o),
+              if (items(o).any((l) => '${l['product'] ?? ''}'.isNotEmpty))
+                FilledButton.icon(onPressed: () => reorder(context, o), icon: const ZIcon(Icons.shopping_cart_outlined), label: Text(tr('Повторить заказ'))),
               if (o['status'] == 'in_work' && app.flag('qr_delivery')) DeliveryQr(o),
               if (hasInvoice(o)) ZCard(padding: EdgeInsets.zero, child: ExpansionTile(shape: const Border(), leading: const ZIcon(Icons.picture_as_pdf_outlined), title: Text(tr('Накладная'), style: const TextStyle(fontWeight: FontWeight.w800)), childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8), children: [InvoiceBlock(o)])),
             ])),

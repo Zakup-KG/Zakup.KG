@@ -19,7 +19,12 @@ late PocketBase pb;
 // ---------- Адрес сервера ----------
 // Веб-версия лежит на том же сервере, что и PocketBase (pb_public/mobile), поэтому адрес берётся из страницы.
 // В приложении на телефоне адрес вводится один раз на экране входа, например http://192.168.1.10:8090.
+// Если при сборке задан адрес (--dart-define=ZAKUP_SERVER=https://...), он подставляется сам и вводить ничего не нужно.
+const String _builtInServer = String.fromEnvironment('ZAKUP_SERVER');
+// Адрес зашит при сборке: пользователям его не показываем и сменить не даём.
+const bool serverBuiltIn = _builtInServer != '';
 String serverURL() {
+  if (serverBuiltIn && !kIsWeb) return normServer(_builtInServer);
   final saved = prefs.getString('zk-server') ?? '';
   if (saved.isNotEmpty) return saved;
   if (kIsWeb) return Uri.base.origin;
@@ -41,10 +46,29 @@ String normServer(String s) {
 void Function()? onUnauthorized;
 
 class _Watch extends http.BaseClient {
-  final http.Client inner = http.Client();
+  http.Client inner = http.Client();
+
+  // Повтор чтения при обрыве связи. Пока приложение лежит в фоне, телефон закрывает соединения, и первый запрос
+  // после этого падает («Нет связи с сервером»), хотя сервер работает. Запросы на чтение (GET) повторяем до 2 раз
+  // с новым соединением; изменения (POST, PATCH, DELETE) не повторяем, чтобы не сделать их дважды.
+  Future<http.StreamedResponse> _sendWithRetry(http.BaseRequest request) async {
+    if (request.method != 'GET' || request is! http.Request) return inner.send(request);
+    for (var attempt = 0;; attempt++) {
+      final copy = http.Request(request.method, request.url)..headers.addAll(request.headers)..followRedirects = request.followRedirects;
+      try {
+        return await inner.send(attempt == 0 ? request : copy);
+      } on Exception catch (_) {
+        if (attempt >= 2) rethrow;
+        // Новый клиент — новые соединения. Старый не закрываем: им могут пользоваться другие запросы.
+        inner = http.Client();
+        await Future<void>.delayed(Duration(milliseconds: 300 * (attempt + 1)));
+      }
+    }
+  }
+
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    final r = await inner.send(request);
+    final r = await _sendWithRetry(request);
     if (r.statusCode == 401 && request.headers['Authorization']?.isNotEmpty == true && !request.url.path.endsWith('auth-with-password')) {
       scheduleMicrotask(() => onUnauthorized?.call());
     }
@@ -62,6 +86,18 @@ void initClient() {
 }
 
 String pf(String expr, Map<String, dynamic> params) => pb.filter(expr, params);
+
+// Несколько запросов одновременно. В отличие от (a, b).wait, ошибка приходит как есть (например, «нет связи»),
+// а не обёрнутой в ParallelWaitError: на неё смотрят errText и тихий повтор загрузки.
+Future<(A, B)> both<A, B>(Future<A> a, Future<B> b) async {
+  final r = await Future.wait<Object?>([a, b]);
+  return (r[0] as A, r[1] as B);
+}
+
+Future<(A, B, C)> all3<A, B, C>(Future<A> a, Future<B> b, Future<C> c) async {
+  final r = await Future.wait<Object?>([a, b, c]);
+  return (r[0] as A, r[1] as B, r[2] as C);
+}
 
 // ---------- Ошибки ----------
 const _notUnique = {'inn': 'Такой ИНН уже зарегистрирован', 'phone': 'Этот номер уже зарегистрирован', 'barcode': 'Такой штрихкод уже есть'};
@@ -235,11 +271,14 @@ J supOf(J o) => ex(o, 'supplier');
   return (admin: false, text: t);
 }
 
-// Оплата: now — сразу при получении, defer — в отсрочку на 15 календарных дней с доставки, без пени.
-const DEFER_DAYS = 15;
-const DEFER_TERMS = 'Отсрочка 15 календарных дней с доставки. Долг можно погасить досрочно.';
-String payWay(J o) => o['payment'] == 'defer' ? 'В отсрочку на $DEFER_DAYS дн.' : 'Сразу при получении';
-String dueISO(J o) => o['payment'] == 'defer' && '${o['delivered_at'] ?? ''}'.isNotEmpty ? addDays(isoOf(o['delivered_at']), DEFER_DAYS) : '';
+// Оплата: now — сразу при получении, defer — в отсрочку с доставки, без пени.
+// Срок отсрочки у каждого поставщика свой (companies.payment_defer_days), заказ запоминает его при оформлении (orders.defer_days).
+const DEFER_DAYS = 15; // если у поставщика или заказа срока нет
+int supDeferDays(J? co) { final n = numOf(co?['payment_defer_days']).round(); return n > 0 ? n : DEFER_DAYS; }
+int deferDays(J o) { final n = numOf(o['defer_days']).round(); return n > 0 ? n : DEFER_DAYS; }
+String deferTerms(int n) => 'Отсрочка $n дн. с доставки. Долг можно погасить досрочно.';
+String payWay(J o) => o['payment'] == 'defer' ? 'В отсрочку на ${deferDays(o)} дн.' : 'Сразу при получении';
+String dueISO(J o) => o['payment'] == 'defer' && '${o['delivered_at'] ?? ''}'.isNotEmpty ? addDays(isoOf(o['delivered_at']), deferDays(o)) : '';
 int overdueDays(J o) {
   final d = dueISO(o);
   if (d.isEmpty || o['paid'] == true || o['status'] != 'delivered') return 0;

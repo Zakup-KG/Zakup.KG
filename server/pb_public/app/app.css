@@ -756,3 +756,6 @@ details.fold.first{border-top:none}
   .tab,.btn,.chip,.li,.pcard,.ocard,.icon-btn{cursor:pointer}
 }
 @media (min-width:1440px){ .plist:not(.grid),.olist:not(.grid),#so-list{grid-template-columns:repeat(3,minmax(0,1fr))} }
+
+/* Товар без фото: место под фото в цвет темы (в тёмной теме светлый квадрат слепил) */
+.pimg.noimg{background:var(--soft)}

@@ -36,10 +36,14 @@ class ProfileScreen extends StatelessWidget {
 
   Future<({int inv, num debt, J? req})> load() async {
     final courier = app.role == 'courier';
-    final inv = await app.count('orders', "status = 'in_work' || status = 'delivered'");
-    if (courier) return (inv: inv, debt: 0, req: null);
-    final debts = await pb.collection('orders').getFullList(filter: "status = 'delivered' && paid = false", fields: 'total');
-    final req = await pb.collection('profile_change_requests').getList(page: 1, perPage: 1, sort: '-created');
+    // Запросы идут одновременно: через интернет каждый занимает около секунды
+    final invF = app.count('orders', "status = 'in_work' || status = 'delivered'");
+    if (courier) return (inv: await invF, debt: 0, req: null);
+    final (inv, debts, req) = await all3(
+      invF,
+      pb.collection('orders').getFullList(filter: "status = 'delivered' && paid = false", fields: 'total'),
+      pb.collection('profile_change_requests').getList(page: 1, perPage: 1, sort: '-created'),
+    );
     return (inv: inv, debt: debts.fold<num>(0, (a, o) => a + numOf(o.data['total'])), req: req.items.isEmpty ? null : req.items.first.toJson());
   }
 
@@ -97,6 +101,7 @@ class ProfileScreen extends StatelessWidget {
               ZCard(padding: EdgeInsets.zero, child: Column(children: [
                 _li(context, Icons.support_agent, 'Поддержка', () => supportSheet(context)),
                 if (!courier) _li(context, Icons.account_balance_wallet_outlined, 'Долги', () => push(context, const DebtsScreen()), trail: d.debt > 0 ? '${fmt(d.debt)} с' : null),
+                if (app.role == 'supplier') _li(context, Icons.event_outlined, 'Срок отсрочки', () => editDeferDays(context, reload), trail: '${supDeferDays(co)} ${tr('дн.')}'),
                 if (app.role == 'supplier') _li(context, Icons.bar_chart, 'Отчёт', () => push(context, const ReportScreen())),
                 _li(context, Icons.picture_as_pdf_outlined, 'Накладные', () => push(context, const InvoicesScreen()), trail: d.inv > 0 ? '${d.inv}' : null),
                 _li(context, Icons.settings_outlined, 'Настройки', () => push(context, const SettingsScreen())),
@@ -125,6 +130,35 @@ class ProfileScreen extends StatelessWidget {
 
 // Изменение данных компании: заявка, её одобряет Zakup.KG
 const EDIT_F = [('name', 'Название'), ('inn', 'ИНН'), ('address', 'Адрес'), ('phone', 'Телефон')];
+// Срок отсрочки поставщика: меняет сам, действует для новых заказов.
+void editDeferDays(BuildContext context, VoidCallback done) {
+  final days = TextEditingController(text: '${supDeferDays(app.co)}');
+  sheet(context, (c) {
+    String? err;
+    var busy = false;
+    return StatefulBuilder(builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SheetTitle(tr('Срок отсрочки')),
+          Muted(tr('Сколько дней магазин может не платить после доставки. Новый срок действует для новых заказов.'), align: TextAlign.center),
+          const Gap(12),
+          TextField(controller: days, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)], decoration: InputDecoration(prefixIcon: const ZIcon(Icons.event_outlined), suffixText: tr('дн.'), hintText: tr('Дней'))),
+          if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: TextStyle(color: zk(c).red, fontWeight: FontWeight.w700))),
+          const Gap(12),
+          FilledButton(
+            onPressed: busy ? null : () async {
+              final n = int.tryParse(days.text) ?? 0;
+              if (n < 1 || n > 90) return set(() => err = tr('От 1 до 90 дней'));
+              set(() => busy = true);
+              final ok = await act(() async { app.co = (await pb.collection('companies').update('${app.co!['id']}', body: {'payment_defer_days': n})).toJson(); }, tr('Сохранено'));
+              if (ok && c.mounted) { Navigator.pop(c); done(); } else { set(() => busy = false); }
+            },
+            child: Text(tr('Сохранить')),
+          ),
+          const Gap(8),
+          OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(tr('Отмена'))),
+        ]));
+  });
+}
+
 void editData(BuildContext context, J? r, VoidCallback done) {
   final co = app.co!;
   if (r != null && r['status'] == 'new') {
@@ -217,8 +251,9 @@ class _SupportScreenState extends State<SupportScreen> {
   bool busy = false;
 
   Future<(List<J>, List<J>)> load() async {
-    final ts = (await pb.collection('support_tickets').getFullList(filter: "kind = 'question'", sort: 'created')).map((r) => r.toJson()).toList();
-    final ms = (await pb.collection('ticket_messages').getFullList(sort: 'created')).map((r) => r.toJson()).toList();
+    final (tr0, mr0) = await both(pb.collection('support_tickets').getFullList(filter: "kind = 'question'", sort: 'created'), pb.collection('ticket_messages').getFullList(sort: 'created'));
+    final ts = tr0.map((r) => r.toJson()).toList();
+    final ms = mr0.map((r) => r.toJson()).toList();
     tickets = ts;
     final unread = ms.where((m) => fromSupport(m) && m['read'] != true).toList();
     if (unread.isNotEmpty) {
@@ -539,8 +574,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const Gap(10),
               FilledButton(onPressed: busy ? null : changePw, child: Text(tr('Сохранить'))),
             ])),
-            const Gap(14),
-            ZCard(padding: EdgeInsets.zero, child: ListTile(
+            if (!serverBuiltIn) const Gap(14),
+            if (!serverBuiltIn) ZCard(padding: EdgeInsets.zero, child: ListTile(
               leading: const ZIcon(Icons.dns_outlined),
               title: Text(tr('Сервер'), style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(serverURL()),

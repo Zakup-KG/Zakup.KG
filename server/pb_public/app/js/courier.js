@@ -1,7 +1,8 @@
 // Доставщик: только назначенные ему заказы и отметка «Доставлен».
-import { pb, S, R, $, esc, fmt, toast, push, nav, renderNav, act, confirmSheet, errText,
+import { pb, S, R, $, esc, fmt, toast, sheet, push, nav, renderNav, act, confirmSheet, errText,
   items, orderNo, dm, dmy, hm, dayDiff, dayWord, shopOf, pillOf, ORDER_EXPAND, emptyBox, errorBox, posWord, callBtns } from './core.js';
-import { itemRows, invoiceBlock, prepareInv, payBlock, DEFER_TERMS, dueISO, dueText } from './common.js';
+import { itemRows, invoiceBlock, prepareInv, payBlock, deferTerms, deferDays, dueISO, dueText, scanQR, orderIdFromCode, secretFromCode } from './common.js';
+import { flag } from './auth.js';
 
 let coFilter = 'work', cOrder = null;
 // Долги — доставленные в отсрочку и ещё не погашенные: доставщик может отметить погашение, когда забирает деньги
@@ -13,6 +14,8 @@ async function renderCOrders() {
       pb.collection('orders').getList(1, 100, { filter: F.find(f => f[0] === coFilter)[2], sort: coFilter === 'work' ? 'delivery_date,created' : coFilter === 'debt' ? 'delivered_at' : '-delivered_at', expand: 'shop,order_items_via_order' })
     ]);
     S.badges.work = counts[0]; renderNav();
+    // Кнопка сканера слева от колокольчика: отступ справа налево забирает первая видимая кнопка
+    const qr = flag('qr_delivery'); $('#co-scan').hidden = !qr; $('#notif-dot-c').parentElement.style.marginLeft = qr ? '4px' : 'auto';
     $('#co-filter').innerHTML = F.map(([k, t], i) => '<button type="button" class="chip' + (k === coFilter ? ' on' : '') + '" data-cof="' + k + '" role="tab" aria-selected="' + (k === coFilter) + '">' + t + '<span class="cnt">' + counts[i] + '</span></button>').join('');
     $('#co-list').innerHTML = r.items.length ? r.items.map(o => { const sh = shopOf(o);
       return '<button type="button" class="ocard rise" data-cord="' + o.id + '"><span class="between"><span class="o-name">' + esc(sh.name || '') + '</span>' + pillOf(o) + '</span>' +
@@ -42,7 +45,12 @@ function renderCOrder() {
   $('#cd-body').innerHTML = h;
   prepareInv($('#cd-body .inv'), o);
   // Заказ «сразу»: доставщик отмечает, что получил деньги, или, если магазин попросил, отдаёт в отсрочку.
-  if (o.status === 'in_work') {
+  if (o.status === 'in_work' && flag('qr_delivery')) {
+    // Доставка по QR: доставщик сканирует код в заказе магазина, затем отмечает оплату
+    bar.innerHTML = '<button type="button" class="btn lg" data-qrscan><svg class="ic"><use href="#i-qr"/></svg>Подтвердить доставку по QR</button>';
+    bar.hidden = false;
+  }
+  else if (o.status === 'in_work') {
     bar.innerHTML = o.payment === 'defer' ? '<button type="button" class="btn lg" data-done="defer"><svg class="ic"><use href="#i-check"/></svg>Доставлен, в отсрочку</button>'
       : '<div class="row" style="gap:8px;width:100%"><button type="button" class="btn lg ghost" style="flex:1" data-done="defer">В отсрочку</button><button type="button" class="btn lg" style="flex:1.4" data-done="paid"><svg class="ic"><use href="#i-check"/></svg>Доставлен, оплачено</button></div>';
     bar.hidden = false;
@@ -60,15 +68,49 @@ $('#cd-bar').addEventListener('click', e => {
     });
     return;
   }
+  if (e.target.closest('[data-qrscan]')) { scanFor(cOrder); return; }
   const b = e.target.closest('[data-done]'); if (!b) return;
-  const o = cOrder, defer = b.dataset.done === 'defer', ask = defer && o.payment !== 'defer';
-  const text = esc(shopOf(o).name || '') + ', ' + fmt(o.total) + ' с. ' + (defer ? (ask ? 'Магазин просит отсрочку. ' : '') + DEFER_TERMS : 'Деньги получены при доставке.');
+  markDone(cOrder, b.dataset.done === 'defer', '');
+});
+// Отметить доставку: оплачено при получении или в отсрочку
+// secret — код доставки из QR магазина (нужен серверу, если включена «Доставка по QR»)
+function markDone(o, defer, secret) {
+  const ask = defer && o.payment !== 'defer';
+  const text = esc(shopOf(o).name || '') + ', ' + fmt(o.total) + ' с. ' + (defer ? (ask ? 'Магазин просит отсрочку. ' : '') + deferTerms(deferDays(o)) : 'Деньги получены при доставке.');
   confirmSheet('Заказ № ' + orderNo(o.number) + (defer ? ' доставлен в отсрочку?' : ' доставлен и оплачен?'), text, defer ? 'Да, в отсрочку' : 'Да, оплачено', '', async () => {
     const data = defer ? { status: 'delivered', payment: 'defer' } : { status: 'delivered', paid: true };
+    if (secret) data.delivery_code = secret;
     const ok = await act(() => pb.collection('orders').update(o.id, data), 'Заказ № ' + orderNo(o.number) + (defer ? ' доставлен в отсрочку' : ' доставлен и оплачен'));
     if (ok) { openCOrder(o.id, true); renderCOrders(); }
     return ok;
   });
+}
+// QR верный: заказ в отсрочку сразу отмечается, у заказа «сразу» доставщик выбирает оплату
+function payChoice(o, secret) {
+  if (o.payment === 'defer') { markDone(o, true, secret); return; }
+  sheet('<span class="h2">QR подтверждён: заказ № ' + orderNo(o.number) + '</span><span class="small muted" style="text-align:center">' + esc(shopOf(o).name || '') + ', ' + fmt(o.total) + ' с</span>' +
+    '<button type="button" class="btn lg" id="qp-paid"><svg class="ic"><use href="#i-check"/></svg>Доставлен, оплачено</button><button type="button" class="btn lg ghost" id="qp-defer">В отсрочку</button>');
+  $('#qp-paid').onclick = () => markDone(o, false, secret);
+  $('#qp-defer').onclick = () => markDone(o, true, secret);
+}
+async function scanFor(o) {
+  const code = await scanQR((shopOf(o).name || '') + ', заказ № ' + orderNo(o.number));
+  if (code == null) return;
+  const id = orderIdFromCode(code);
+  if (id === o.id) payChoice(o, secretFromCode(code));
+  else toast(id ? 'Это QR-код другого заказа' : 'Это не QR-код заказа Zakup.KG', true);
+}
+// Сканировать QR из списка: заказ находится по коду
+$('#co-scan').addEventListener('click', async () => {
+  const code = await scanQR();
+  if (code == null) return;
+  const id = orderIdFromCode(code);
+  if (!id) { toast('Это не QR-код заказа Zakup.KG', true); return; }
+  let o;
+  try { o = await pb.collection('orders').getOne(id, { expand: ORDER_EXPAND }); } catch (_) { toast('Этого заказа нет среди ваших заказов', true); return; }
+  if (o.status !== 'in_work') { toast('Заказ № ' + orderNo(o.number) + ': ' + (o.status === 'delivered' ? 'уже доставлен' : 'не в работе')); return; }
+  await openCOrder(id);
+  payChoice(cOrder, secretFromCode(code));
 });
 R.courierLive = col => {
   if (col !== 'orders') return;

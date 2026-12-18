@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pocketbase/pocketbase.dart' show ClientException;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'core.dart';
@@ -131,9 +132,16 @@ void toast(String text, {bool bad = false}) {
   final m = messengerKey.currentState;
   if (m == null) return;
   m.hideCurrentSnackBar();
+  // Яркий текст и значок: на тёмном фоне сообщение раньше было почти не видно
   m.showSnackBar(SnackBar(
-    content: Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
-    backgroundColor: bad ? const Color(0xFFB42318) : const Color(0xFF14201A),
+    content: Row(children: [
+      Icon(bad ? Icons.error_outline : Icons.check_circle, color: bad ? Colors.white : const Color(0xFF4ADE80), size: 22),
+      const SizedBox(width: 10),
+      Expanded(child: Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15))),
+    ]),
+    backgroundColor: bad ? const Color(0xFFB42318) : const Color(0xFF1B2A22),
+    elevation: 6,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: bad ? Colors.transparent : const Color(0xFF2F4A3A))),
     behavior: SnackBarBehavior.floating,
     duration: Duration(milliseconds: bad ? 4200 : 2600),
   ));
@@ -355,7 +363,8 @@ class ProdImg extends StatelessWidget {
     final box = Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: z.line)),
+      // Фото — на белом (товары снимают на светлом фоне), а пустое место без фото — в цвет темы, чтобы не слепило
+      decoration: BoxDecoration(color: url.isEmpty ? z.soft : Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: z.line)),
       clipBehavior: Clip.antiAlias,
       padding: const EdgeInsets.all(4),
       child: url.isEmpty ? ZIcon(Icons.photo_camera_outlined, color: z.muted) : Image.network(url, fit: BoxFit.contain, errorBuilder: (_, _, _) => ZIcon(Icons.image_not_supported_outlined, color: z.muted)),
@@ -512,6 +521,7 @@ class _LoaderState<T> extends State<Loader<T>> {
 
   @override
   void dispose() {
+    _retry?.cancel();
     for (final l in widget.listen) {
       l.removeListener(_quiet);
     }
@@ -520,11 +530,19 @@ class _LoaderState<T> extends State<Loader<T>> {
 
   void _quiet() => reload();
 
+  // Нет связи с сервером: тихо пробуем ещё раз (через 1,5, 3, 6 с, затем раз в 15 с). Пока данных нет,
+  // первые попытки идут под «Загружаем…», а ошибка с кнопкой «Обновить» показывается, если не вышло.
+  int _fails = 0;
+  Timer? _retry;
+  static bool _offline(Object e) => e is ClientException && e.statusCode == 0;
+
   Future<void> reload() async {
     final g = ++_gen;
+    _retry?.cancel();
     try {
       final d = await widget.load();
       if (!mounted || g != _gen) return;
+      _fails = 0;
       setState(() {
         data = d;
         err = null;
@@ -532,6 +550,13 @@ class _LoaderState<T> extends State<Loader<T>> {
       });
     } catch (e) {
       if (!mounted || g != _gen) return;
+      if (_offline(e)) {
+        _fails++;
+        _retry = Timer(Duration(milliseconds: _fails <= 3 ? 1500 * (1 << (_fails - 1)) : 15000), () {
+          if (mounted) reload();
+        });
+        if (data == null && _fails <= 2) return; // остаёмся на «Загружаем…»
+      }
       setState(() {
         err = e;
         loading = false;
@@ -621,7 +646,7 @@ class PayBlock extends StatelessWidget {
         if (paid) const Pill('Оплачен', 'in') else Pill(late ? 'Просрочен' : 'Долг', 'debt'),
       ]),
       if (!paid && dueISO(o).isNotEmpty) KV(tr('Срок оплаты'), dueText(o), color: late ? z.red : null),
-      if (o['payment'] == 'defer' && !paid) Padding(padding: const EdgeInsets.only(top: 4), child: Muted(tr(DEFER_TERMS), size: 12)),
+      if (o['payment'] == 'defer' && !paid) Padding(padding: const EdgeInsets.only(top: 4), child: Muted(tr(deferTerms(deferDays(o))), size: 12)),
     ]);
   }
 }
@@ -817,4 +842,26 @@ Widget pendingBanner(BuildContext context, String role, J? co) {
 Timer debounce(Timer? t, VoidCallback f, [int ms = 300]) {
   t?.cancel();
   return Timer(Duration(milliseconds: ms), f);
+}
+
+/// Сетка карточек, где высота ряда — по самой высокой карточке ряда, а не одна на всех (без пустого места внизу).
+class EqualRows extends StatelessWidget {
+  final List<Widget> children;
+  final int columns;
+  final double gap;
+  const EqualRows({super.key, required this.children, this.columns = 2, this.gap = 10});
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        for (var i = 0; i < children.length; i += columns) ...[
+          if (i > 0) SizedBox(height: gap),
+          IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (var j = i; j < i + columns; j++) ...[
+                if (j > i) SizedBox(width: gap),
+                Expanded(child: j < children.length ? children[j] : const SizedBox.shrink()),
+              ],
+            ]),
+          ),
+        ],
+      ]);
 }

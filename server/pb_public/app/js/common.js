@@ -22,14 +22,17 @@ export function itemRows(o, edit, out) {
 export const liveItems = (o, out) => items(o).filter(l => !(out && out.has(l.id)));
 export const liveSum = (o, out) => liveItems(o, out).reduce((s, l) => s + lineSum(l), 0);
 // Способ оплаты: now — сразу при получении, defer — в отсрочку.
-// Условия отсрочки общие для Zakup.KG: 15 календарных дней с доставки, долг можно погасить раньше. Пени за просрочку пока нет.
+// Срок отсрочки у каждого поставщика свой (companies.payment_defer_days). Заказ запоминает срок при оформлении
+// (orders.defer_days), считается с доставки, долг можно погасить раньше. Пени за просрочку пока нет.
 // Кто что отмечает: заказ «сразу» доставщик при доставке отмечает оплаченным или, если магазин попросил, переводит в отсрочку.
 // Заказ в отсрочку после доставки сам становится долгом; погашение долга отмечает поставщик в разделе «Долги».
-export const DEFER_DAYS = 15;
-export const DEFER_TERMS = 'Отсрочка ' + DEFER_DAYS + ' календарных дней с доставки. Долг можно погасить досрочно.';
-export const payWay = o => o.payment === 'defer' ? 'В отсрочку на ' + DEFER_DAYS + ' дн.' : 'Сразу при получении';
-// Срок оплаты (ГГГГ-ММ-ДД) — дата доставки плюс 15 дней
-export const dueISO = o => o.payment === 'defer' && o.delivered_at ? addDays(isoOf(o.delivered_at), DEFER_DAYS) : '';
+export const DEFER_DAYS = 15; // если у поставщика или заказа срока нет
+export const supDeferDays = co => (co && co.payment_defer_days) || DEFER_DAYS;
+export const deferDays = o => (o && o.defer_days) || DEFER_DAYS;
+export const deferTerms = n => 'Отсрочка ' + n + ' дн. с доставки. Долг можно погасить досрочно.';
+export const payWay = o => o.payment === 'defer' ? 'В отсрочку на ' + deferDays(o) + ' дн.' : 'Сразу при получении';
+// Срок оплаты (ГГГГ-ММ-ДД) — дата доставки плюс срок отсрочки заказа
+export const dueISO = o => o.payment === 'defer' && o.delivered_at ? addDays(isoOf(o.delivered_at), deferDays(o)) : '';
 export const payDue = o => { const d = dueISO(o); return d ? dm(d) : ''; };
 // Дней просрочки (0, если срок не прошёл или долг погашен)
 export function overdueDays(o) {
@@ -49,7 +52,74 @@ export function payBlock(o) {
     (paid ? (o.payment === 'defer' ? 'Долг погашен' : 'Оплачен') + (o.paid_at ? ', ' + dm(o.paid_at) : '') : debt ? 'В долг' : payWay(o)) + '</span></span>' +
     (paid ? '<span class="pill in">Оплачен</span>' : debt ? '<span class="pill debt">' + (late ? 'Просрочен' : 'Долг') + '</span>' : '') + '</div>' +
     (debt && dueISO(o) ? '<div class="kv"><span>Срок оплаты</span><span' + (late ? ' style="color:var(--red)"' : '') + '>' + dueText(o) + '</span></div>' : '') +
-    (o.payment === 'defer' && !paid ? '<span class="xs muted">' + DEFER_TERMS + '</span>' : '');
+    (o.payment === 'defer' && !paid ? '<span class="xs muted">' + deferTerms(deferDays(o)) + '</span>' : '');
+}
+
+// ---------- QR при доставке ----------
+// В коде — id заказа и секретный код доставки: ZAKUP-DELIVERY:<id>.<код>. Секретный код видит только магазин
+// (коллекция order_secrets); сервер принимает «доставлен» от доставщика только с этим кодом.
+const QR_PREFIX = 'ZAKUP-DELIVERY:';
+export const deliveryCode = (o, secret) => QR_PREFIX + o.id + (secret ? '.' + secret : '');
+function parseQR(code) {
+  const c = String(code || '').trim();
+  if (!c.startsWith(QR_PREFIX)) return null;
+  const m = /^([a-z0-9]{15})(?:\.([a-z0-9]{4,20}))?$/.exec(c.slice(QR_PREFIX.length));
+  return m ? { id: m[1], secret: m[2] || '' } : null;
+}
+export const orderIdFromCode = code => { const p = parseQR(code); return p ? p.id : null; };
+export const secretFromCode = code => { const p = parseQR(code); return p ? p.secret : ''; };
+// Секретный код доставки заказа (только для магазина этого заказа)
+export const loadSecret = async o => { try { return (await pb.collection('order_secrets').getOne(o.id)).code || ''; } catch (_) { return ''; } };
+// Карточка с QR у магазина: доставщик сканирует код, когда привёз заказ. Сам код рисуется после вставки (fillQR).
+export const qrCard = (o, secret) => '<div class="card rise" style="gap:12px;align-items:center"><div class="row" style="gap:8px;align-self:stretch"><svg class="ic" style="color:var(--green)"><use href="#i-qr"/></svg><span class="bold" style="font-size:16px">QR-подтверждение доставки</span></div>' +
+  '<div class="qr-box" data-qr="' + esc(deliveryCode(o, secret)) + '" role="img" aria-label="QR-код заказа" style="background:#fff;padding:12px;border-radius:16px;border:1px solid var(--line);width:234px;height:234px;display:flex;align-items:center;justify-content:center"></div>' +
+  '<span class="small muted" style="text-align:center">Покажите код доставщику</span></div>';
+export async function fillQR(root) {
+  const boxes = [...root.querySelectorAll('[data-qr]')]; if (!boxes.length) return;
+  try { await loadScript('vendor/qrcode.js'); } catch (_) { boxes.forEach(b => { b.textContent = 'Не удалось показать QR-код'; }); return; }
+  boxes.forEach(b => { const q = window.qrcode(0, 'M'); q.addData(b.dataset.qr); q.make(); b.innerHTML = q.createSvgTag({ cellSize: 5, margin: 0, scalable: true }); const sv = b.querySelector('svg'); if (sv) { sv.style.width = '210px'; sv.style.height = '210px'; } });
+}
+// Сканер QR: камера телефона (нужен https). Возвращает текст кода или null, если окно закрыли.
+// Читает код встроенным BarcodeDetector, где он есть (Chrome на Android), иначе библиотекой jsQR.
+export function scanQR(hint) {
+  return new Promise(async done => {
+    sheet('<span class="h2">Доставка по QR</span><span class="small muted" style="text-align:center">' + esc(hint || 'Наведите камеру на QR-код магазина') + '</span>' +
+      '<div style="position:relative;width:100%;max-width:340px;aspect-ratio:1;align-self:center;border-radius:18px;overflow:hidden;background:#000"><video id="qr-video" playsinline muted style="width:100%;height:100%;object-fit:cover"></video>' +
+      '<span style="position:absolute;inset:18%;border:3px solid rgba(255,255,255,.85);border-radius:14px"></span></div>' +
+      '<span class="err" id="qr-err" hidden style="color:var(--red);font-weight:700;font-size:13px;text-align:center"></span>' +
+      '<button type="button" class="btn lg ghost" data-close>Отмена</button>');
+    const video = $('#qr-video'), fail = t => { const e = $('#qr-err'); if (e) { e.textContent = t; e.hidden = false; } };
+    let stream = null, finished = false;
+    const finish = v => { if (finished) return; finished = true; if (stream) stream.getTracks().forEach(t => t.stop()); done(v); };
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { fail('Камера недоступна в этом браузере. Откройте сайт на телефоне по адресу https://'); watchClose(); return; }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    } catch (ex) { fail(ex && ex.name === 'NotAllowedError' ? 'Нет доступа к камере. Разрешите камеру для этого сайта в настройках браузера.' : 'Не удалось включить камеру'); watchClose(); return; }
+    if (!video.isConnected) { finish(null); return; }
+    video.srcObject = stream; try { await video.play(); } catch (_) {}
+    let detect = null;
+    try { if ('BarcodeDetector' in window && (await window.BarcodeDetector.getSupportedFormats()).includes('qr_code')) { const bd = new window.BarcodeDetector({ formats: ['qr_code'] }); detect = async () => { const r = await bd.detect(video); return r[0] ? r[0].rawValue : null; }; } } catch (_) {}
+    if (!detect) {
+      try { await loadScript('vendor/jsQR.js'); } catch (_) { fail('Не удалось загрузить сканер'); watchClose(); return; }
+      const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+      detect = async () => {
+        const w = video.videoWidth, h = video.videoHeight; if (!w || !h) return null;
+        const k = Math.min(1, 640 / Math.max(w, h)); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+        cx.drawImage(video, 0, 0, cv.width, cv.height);
+        const r = window.jsQR(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
+        return r ? r.data : null;
+      };
+    }
+    const tick = async () => {
+      if (finished) return;
+      if (!video.isConnected) { finish(null); return; }
+      let code = null; try { code = await detect(); } catch (_) {}
+      if (code) { if (navigator.vibrate) navigator.vibrate(60); closeSheet(); finish(code); return; }
+      setTimeout(tick, 200);
+    };
+    tick();
+    function watchClose() { const t = setInterval(() => { if (!video.isConnected) { clearInterval(t); finish(null); } }, 300); }
+  });
 }
 
 // ---------- Накладная ----------
@@ -170,6 +240,7 @@ export async function renderProfile() {
   $('#pr-phone-row').hidden = false;
   $('#pr-edit').hidden = courier;
   $('#pr-debts').hidden = courier; $('#pr-report').hidden = S.role !== 'supplier';
+  $('#pr-defer').hidden = S.role !== 'supplier'; $('#pr-defer-v').textContent = supDeferDays(co) + ' дн.';
   $$('[data-side-dup]').forEach(b => b.classList.toggle('side-dup', S.role === 'supplier'));
   $('#pr-req-h').textContent = courier ? 'Данные' : 'Реквизиты';
   renderNav();
@@ -241,6 +312,22 @@ function openEditData() {
   });
 }
 $('#pr-edit').addEventListener('click', openEditData);
+// Срок отсрочки поставщика: меняет сам, действует для новых заказов
+$('#pr-defer').addEventListener('click', () => {
+  sheet('<span class="h2">Срок отсрочки</span><form id="df-form" novalidate style="display:flex;flex-direction:column;gap:10px;width:100%">' +
+    '<span class="small muted" style="text-align:center">Сколько дней магазин может не платить после доставки. Новый срок действует для новых заказов.</span>' +
+    '<label class="inp"><svg class="ic"><use href="#i-cal"/></svg><input type="number" inputmode="numeric" min="1" max="90" id="df-days" aria-label="Дней"><span class="cc">дн.</span></label>' +
+    '<span class="err" id="df-err" hidden style="color:var(--red);font-weight:700;font-size:13px">От 1 до 90 дней</span>' +
+    '<button type="submit" class="btn lg">Сохранить</button><button type="button" class="btn lg ghost" data-close>Отмена</button></form>');
+  $('#df-days').value = supDeferDays(S.co);
+  $('#df-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const n = parseInt($('#df-days').value, 10);
+    if (!(n >= 1 && n <= 90)) { $('#df-err').hidden = false; return; }
+    const c = await act(() => pb.collection('companies').update(S.co.id, { payment_defer_days: n }), 'Сохранено');
+    if (c) { S.co = c; closeSheet(); renderProfile(); }
+  });
+});
 $('#avatar-input').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
   const fd = new FormData();
