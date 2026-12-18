@@ -22,9 +22,9 @@ class _CourierOrdersState extends State<CourierOrders> {
   int _k = 0;
 
   Future<(List<int>, List<J>)> load() async {
-    final counts = await Future.wait(CF.map((x) => app.count('orders', x.$3)));
+    final (counts, lr) = await both(Future.wait(CF.map((x) => app.count('orders', x.$3))), pb.collection('orders').getList(page: 1, perPage: 100, filter: CF.firstWhere((x) => x.$1 == f).$3, sort: f == 'work' ? 'delivery_date,created' : f == 'debt' ? 'delivered_at' : '-delivered_at', expand: 'shop,order_items_via_order'));
     app.work = counts[0];
-    final list = (await pb.collection('orders').getList(page: 1, perPage: 100, filter: CF.firstWhere((x) => x.$1 == f).$3, sort: f == 'work' ? 'delivery_date,created' : f == 'debt' ? 'delivered_at' : '-delivered_at', expand: 'shop,order_items_via_order')).items.map((r) => r.toJson()).toList();
+    final list = lr.items.map((r) => r.toJson()).toList();
     return (counts, list);
   }
 

@@ -36,10 +36,14 @@ class ProfileScreen extends StatelessWidget {
 
   Future<({int inv, num debt, J? req})> load() async {
     final courier = app.role == 'courier';
-    final inv = await app.count('orders', "status = 'in_work' || status = 'delivered'");
-    if (courier) return (inv: inv, debt: 0, req: null);
-    final debts = await pb.collection('orders').getFullList(filter: "status = 'delivered' && paid = false", fields: 'total');
-    final req = await pb.collection('profile_change_requests').getList(page: 1, perPage: 1, sort: '-created');
+    // Запросы идут одновременно: через интернет каждый занимает около секунды
+    final invF = app.count('orders', "status = 'in_work' || status = 'delivered'");
+    if (courier) return (inv: await invF, debt: 0, req: null);
+    final (inv, debts, req) = await all3(
+      invF,
+      pb.collection('orders').getFullList(filter: "status = 'delivered' && paid = false", fields: 'total'),
+      pb.collection('profile_change_requests').getList(page: 1, perPage: 1, sort: '-created'),
+    );
     return (inv: inv, debt: debts.fold<num>(0, (a, o) => a + numOf(o.data['total'])), req: req.items.isEmpty ? null : req.items.first.toJson());
   }
 
@@ -247,8 +251,9 @@ class _SupportScreenState extends State<SupportScreen> {
   bool busy = false;
 
   Future<(List<J>, List<J>)> load() async {
-    final ts = (await pb.collection('support_tickets').getFullList(filter: "kind = 'question'", sort: 'created')).map((r) => r.toJson()).toList();
-    final ms = (await pb.collection('ticket_messages').getFullList(sort: 'created')).map((r) => r.toJson()).toList();
+    final (tr0, mr0) = await both(pb.collection('support_tickets').getFullList(filter: "kind = 'question'", sort: 'created'), pb.collection('ticket_messages').getFullList(sort: 'created'));
+    final ts = tr0.map((r) => r.toJson()).toList();
+    final ms = mr0.map((r) => r.toJson()).toList();
     tickets = ts;
     final unread = ms.where((m) => fromSupport(m) && m['read'] != true).toList();
     if (unread.isNotEmpty) {

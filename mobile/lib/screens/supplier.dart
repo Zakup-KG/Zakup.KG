@@ -44,9 +44,8 @@ class _SupplierOrdersState extends State<SupplierOrders> {
   int page = 1, _k = 0;
 
   Future<({List<int> counts, List<J> items, int total})> load() async {
-    final counts = await Future.wait(FILTERS.map((x) => app.count('orders', x.$3)));
+    final (counts, r) = await both(Future.wait(FILTERS.map((x) => app.count('orders', x.$3))), pb.collection('orders').getList(page: 1, perPage: page * 30, filter: FILTERS.firstWhere((x) => x.$1 == f).$3, sort: SORT[f], expand: 'shop,order_items_via_order'));
     app.newOrders = counts[0];
-    final r = await pb.collection('orders').getList(page: 1, perPage: page * 30, filter: FILTERS.firstWhere((x) => x.$1 == f).$3, sort: SORT[f], expand: 'shop,order_items_via_order');
     return (counts: counts, items: r.items.map((x) => x.toJson()).toList(), total: r.totalItems);
   }
 
@@ -135,13 +134,16 @@ class _SupplierOrderScreenState extends State<SupplierOrderScreen> {
   bool busy = false, first = true;
 
   Future<J> load() async {
-    final r = (await pb.collection('orders').getOne(widget.id, expand: ORDER_EXPAND)).toJson();
+    // Заказ и доставщики грузятся одновременно
+    final cF = couriers.isEmpty ? loadCouriers().catchError((_) => <J>[]) : Future.value(couriers);
+    final (rec, cs) = await both(pb.collection('orders').getOne(widget.id, expand: ORDER_EXPAND), cF);
+    final r = rec.toJson();
+    couriers = cs;
     if (first) {
       first = false;
       pickDay = r['status'] == 'new' && r['urgent'] == true ? 0 : null;
       pickCourier = '${r['courier'] ?? ''}'.isEmpty ? null : '${r['courier']}';
     }
-    if (couriers.isEmpty) couriers = await loadCouriers().catchError((_) => <J>[]);
     o = r;
     return r;
   }
@@ -624,7 +626,7 @@ class _CouriersScreenState extends State<CouriersScreen> {
   List<J> all = [];
 
   Future<(List<J>, Map<String, int>)> load() async {
-    final r = (await loadCouriers(), await busyCouriers());
+    final r = await both(loadCouriers(), busyCouriers());
     all = r.$1;
     busy = r.$2;
     sel.removeWhere((id) => !all.any((c) => c['id'] == id));
@@ -778,8 +780,8 @@ class _CourierDetailState extends State<CourierDetail> {
 
   Future<(List<int>, List<J>)> load() async {
     final base = pf('courier = {:c}', {'c': c['id']});
-    final counts = await Future.wait(F.map((x) => app.count('orders', '$base && ${x.$3}')));
-    final list = (await pb.collection('orders').getList(page: 1, perPage: 50, filter: '$base && ${F.firstWhere((x) => x.$1 == f).$3}', sort: f == 'work' ? 'delivery_date' : '-delivered_at', expand: 'shop,order_items_via_order')).items.map((r) => r.toJson()).toList();
+    final (counts, lr) = await both(Future.wait(F.map((x) => app.count('orders', '$base && ${x.$3}'))), pb.collection('orders').getList(page: 1, perPage: 50, filter: '$base && ${F.firstWhere((x) => x.$1 == f).$3}', sort: f == 'work' ? 'delivery_date' : '-delivered_at', expand: 'shop,order_items_via_order'));
+    final list = lr.items.map((r) => r.toJson()).toList();
     return (counts, list);
   }
 
@@ -850,8 +852,8 @@ class _ReportScreenState extends State<ReportScreen> {
 
   Future<J> load() async {
     final period = per > 0 ? ' && ${pf('created >= {:d}', {'d': DateTime.now().subtract(Duration(days: per)).toUtc()})}' : '';
-    final orders = (await pb.collection('orders').getFullList(filter: "status != 'new'$period", sort: '-created', expand: 'shop,order_items_via_order')).map((r) => r.toJson()).toList();
-    final debts = await pb.collection('orders').getFullList(filter: "status = 'delivered' && paid = false", fields: 'total');
+    final (or0, debts) = await both(pb.collection('orders').getFullList(filter: "status != 'new'$period", sort: '-created', expand: 'shop,order_items_via_order'), pb.collection('orders').getFullList(filter: "status = 'delivered' && paid = false", fields: 'total'));
+    final orders = or0.map((r) => r.toJson()).toList();
     final done = orders.where((o) => o['status'] == 'delivered').toList();
     final sum = done.fold<num>(0, (a, o) => a + numOf(o['total']));
     final prods = <String, num>{}, qty = <String, num>{}, unit = <String, String>{}, shops = <String, ({String name, int n, num s})>{};

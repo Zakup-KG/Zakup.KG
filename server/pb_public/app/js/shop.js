@@ -46,7 +46,7 @@ function shopCard(p, grid) {
 function cardClick(e) {
   if (e.target.closest('[data-more]')) { const f = R['more_' + e.currentTarget.id]; if (f) f(); return; }
   const q = e.target.closest('[data-quick]');
-  if (q) { e.stopPropagation(); const p = S.prod[q.dataset.quick]; addToCart({ pid: p.id, q: 1, urgent: false }); toast('В корзине: ' + p.name + ', ' + supName(p)); redrawCards(); return; }
+  if (q) { e.stopPropagation(); const p = S.prod[q.dataset.quick]; addToCart({ pid: p.id, q: 1, urgent: false }); redrawCards(); return; }
   const st = e.target.closest('[data-cstep]');
   if (st) {
     e.stopPropagation();
@@ -154,8 +154,8 @@ $('#it-minus').addEventListener('click', () => { if (it.q > 1) { it.q--; renderI
 $('#it-plus').addEventListener('click', () => { it.q++; renderItem(); });
 $('#it-q').addEventListener('change', e => { it.q = Math.max(1, parseInt(e.target.value, 10) || 1); renderItem(); });
 $('#it-add').addEventListener('click', () => {
-  if (it.cartIdx != null) { Object.assign(cart[it.cartIdx], { q: it.q, urgent: it.urgent }); saveCart(); toast('Корзина обновлена'); renderCart(); }
-  else { addToCart({ pid: it.p.id, q: it.q, urgent: it.urgent }); toast(it.urgent ? 'Добавлено в корзину, срочно на сегодня' : 'Добавлено в корзину'); }
+  if (it.cartIdx != null) { Object.assign(cart[it.cartIdx], { q: it.q, urgent: it.urgent }); saveCart(); renderCart(); }
+  else { addToCart({ pid: it.p.id, q: it.q, urgent: it.urgent }); }
   redrawCards(); back();
 });
 
@@ -211,7 +211,7 @@ function payCard() {
     '<span class="xs muted">' + (m === 'now' ? 'Оплата при получении заказа' : deferCartText()) + '</span></div>';
 }
 $('#cart-body').addEventListener('change', e => {
-  const u = e.target.closest('[data-curg]'); if (u) { cart[+u.dataset.curg].urgent = u.checked; saveCart(); renderCart(); toast(u.checked ? 'Срочно, привезти сегодня' : 'Обычный заказ'); return; }
+  const u = e.target.closest('[data-curg]'); if (u) { cart[+u.dataset.curg].urgent = u.checked; saveCart(); renderCart(); return; }
   const i = e.target.closest('[data-cin]'); if (i) { cart[+i.dataset.cin].q = Math.max(1, parseInt(i.value, 10) || 1); saveCart(); renderCart(); }
 });
 $('#cart-body').addEventListener('click', e => {

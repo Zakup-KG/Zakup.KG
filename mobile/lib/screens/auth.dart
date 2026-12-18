@@ -73,14 +73,18 @@ class LangSwitch extends StatelessWidget {
   final bool short;
   const LangSwitch({super.key, this.short = true});
   @override
-  Widget build(BuildContext context) => SegmentedButton<String>(
-        showSelectedIcon: false,
-        segments: [
-          ButtonSegment(value: 'ru', label: Text(short ? 'Рус' : tr('Русский'))),
-          ButtonSegment(value: 'ky', label: Text(short ? 'Кыр' : 'Кыргызча')),
-        ],
-        selected: {lang},
-        onSelectionChanged: (s) => app.setLang(s.first),
+  // Перерисовывается при смене языка: иначе подсветка оставалась на старом языке и обратно не переключалось.
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+        valueListenable: langN,
+        builder: (context, l, _) => SegmentedButton<String>(
+          showSelectedIcon: false,
+          segments: [
+            ButtonSegment(value: 'ru', label: Text(short ? 'Рус' : tr('Русский'))),
+            ButtonSegment(value: 'ky', label: Text(short ? 'Кыр' : 'Кыргызча')),
+          ],
+          selected: {l},
+          onSelectionChanged: (s) => app.setLang(s.first),
+        ),
       );
 }
 

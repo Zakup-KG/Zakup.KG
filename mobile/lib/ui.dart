@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pocketbase/pocketbase.dart' show ClientException;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'core.dart';
@@ -131,9 +132,16 @@ void toast(String text, {bool bad = false}) {
   final m = messengerKey.currentState;
   if (m == null) return;
   m.hideCurrentSnackBar();
+  // Яркий текст и значок: на тёмном фоне сообщение раньше было почти не видно
   m.showSnackBar(SnackBar(
-    content: Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
-    backgroundColor: bad ? const Color(0xFFB42318) : const Color(0xFF14201A),
+    content: Row(children: [
+      Icon(bad ? Icons.error_outline : Icons.check_circle, color: bad ? Colors.white : const Color(0xFF4ADE80), size: 22),
+      const SizedBox(width: 10),
+      Expanded(child: Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15))),
+    ]),
+    backgroundColor: bad ? const Color(0xFFB42318) : const Color(0xFF1B2A22),
+    elevation: 6,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: bad ? Colors.transparent : const Color(0xFF2F4A3A))),
     behavior: SnackBarBehavior.floating,
     duration: Duration(milliseconds: bad ? 4200 : 2600),
   ));
@@ -512,6 +520,7 @@ class _LoaderState<T> extends State<Loader<T>> {
 
   @override
   void dispose() {
+    _retry?.cancel();
     for (final l in widget.listen) {
       l.removeListener(_quiet);
     }
@@ -520,11 +529,19 @@ class _LoaderState<T> extends State<Loader<T>> {
 
   void _quiet() => reload();
 
+  // Нет связи с сервером: тихо пробуем ещё раз (через 1,5, 3, 6 с, затем раз в 15 с). Пока данных нет,
+  // первые попытки идут под «Загружаем…», а ошибка с кнопкой «Обновить» показывается, если не вышло.
+  int _fails = 0;
+  Timer? _retry;
+  static bool _offline(Object e) => e is ClientException && e.statusCode == 0;
+
   Future<void> reload() async {
     final g = ++_gen;
+    _retry?.cancel();
     try {
       final d = await widget.load();
       if (!mounted || g != _gen) return;
+      _fails = 0;
       setState(() {
         data = d;
         err = null;
@@ -532,6 +549,13 @@ class _LoaderState<T> extends State<Loader<T>> {
       });
     } catch (e) {
       if (!mounted || g != _gen) return;
+      if (_offline(e)) {
+        _fails++;
+        _retry = Timer(Duration(milliseconds: _fails <= 3 ? 1500 * (1 << (_fails - 1)) : 15000), () {
+          if (mounted) reload();
+        });
+        if (data == null && _fails <= 2) return; // остаёмся на «Загружаем…»
+      }
       setState(() {
         err = e;
         loading = false;

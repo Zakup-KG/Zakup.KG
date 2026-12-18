@@ -45,7 +45,7 @@ class ShopCard extends StatelessWidget {
                   _mini(Icons.add, () { inCart.q++; app.saveCart(); }, z),
                 ]),
               )
-            : AddBtn(onTap: () { app.addToCart('${p['id']}', 1, false); toast('${tr('В корзине:')} ${p['name']}, ${supName(p)}'); });
+            : AddBtn(onTap: () => app.addToCart('${p['id']}', 1, false));
     final flag = isNew(p) ? const Padding(padding: EdgeInsets.only(bottom: 4), child: Pill('Новинка', 'new')) : const SizedBox.shrink();
     final img = ProdImg(prodPhoto(p), big: prodPhoto(p, '600x0'), name: nameVol(p), size: grid ? 120 : 72);
     final open = () => Navigator.push(context, MaterialPageRoute(builder: (_) => ItemScreen('${p['id']}')));
@@ -366,10 +366,8 @@ class _ItemScreenState extends State<ItemScreen> {
               if (widget.cartItem != null) {
                 widget.cartItem!..q = q..urgent = urgent;
                 app.saveCart();
-                toast(tr('Корзина обновлена'));
               } else {
                 app.addToCart(widget.id, q, urgent);
-                toast(tr(urgent ? 'Добавлено в корзину, срочно на сегодня' : 'Добавлено в корзину'));
               }
               Navigator.pop(context);
             },
@@ -542,7 +540,7 @@ class _CartScreenState extends State<CartScreen> {
           if (app.flag('urgent_orders') && !off)
             FilterChip(
               selected: c.urgent,
-              onSelected: (v) { c.urgent = v; app.saveCart(); toast(tr(v ? 'Срочно, привезти сегодня' : 'Обычный заказ')); },
+              onSelected: (v) { c.urgent = v; app.saveCart(); },
               avatar: ZIcon(Icons.local_fire_department, size: 16, color: c.urgent ? Colors.white : z.warn),
               label: Text(tr('СРОЧНО')),
               selectedColor: z.warn,
@@ -623,8 +621,7 @@ class _ShopOrdersState extends State<ShopOrders> {
   int page = 1, _k = 0;
 
   Future<({List<int> counts, List<J> items, int total})> load() async {
-    final counts = await Future.wait(SO_F.map((f) => app.count('orders', f.$3)));
-    final r = await pb.collection('orders').getList(page: 1, perPage: page * 30, filter: SO_F.firstWhere((f) => f.$1 == ShopOrders.filter).$3, sort: '-created', expand: 'supplier,reject_reason');
+    final (counts, r) = await both(Future.wait(SO_F.map((f) => app.count('orders', f.$3))), pb.collection('orders').getList(page: 1, perPage: page * 30, filter: SO_F.firstWhere((f) => f.$1 == ShopOrders.filter).$3, sort: '-created', expand: 'supplier,reject_reason'));
     return (counts: counts, items: r.items.map((x) => x.toJson()).toList(), total: r.totalItems);
   }
 
