@@ -5,9 +5,10 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <!-- Уведомления о заказах в шторке телефона -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Только https: соединения без шифрования (http) в выпуске запрещены (по умолчанию в Android 9+).
+         Для разработки с сервером в домашней сети http разрешён в src/debug и src/profile. -->
     <application
         android:label="Zakup.KG"
-        android:usesCleartextTraffic="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

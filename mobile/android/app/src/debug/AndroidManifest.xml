@@ -4,4 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Только в сборке для разработки: сервер в домашней сети по http (например, http://192.168.1.10:8090) -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>
