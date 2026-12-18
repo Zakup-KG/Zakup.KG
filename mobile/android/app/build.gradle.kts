@@ -1,19 +1,21 @@
-// Ключ подписи выпусков. В GitHub Actions файл ключа и пароли приходят из секретов репозитория
-// (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD).
-// Локально можно положить android/key.properties (storeFile, storePassword, keyAlias, keyPassword) — он в .gitignore.
-// Нет ни того, ни другого — сборка подписывается отладочным ключом, как раньше (для разработки).
-val keyProps = java.util.Properties().apply {
-    val f = rootProject.file("key.properties")
-    if (f.exists()) f.inputStream().use { load(it) }
-}
-fun keyValue(prop: String, env: String): String? = keyProps.getProperty(prop) ?: System.getenv(env)?.takeIf { it.isNotEmpty() }
-val releaseStoreFile = keyValue("storeFile", "ANDROID_KEYSTORE_PATH")
+import java.util.Properties
 
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Ключ подписи выпусков. В GitHub Actions файл ключа и пароли приходят из секретов репозитория
+// (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD).
+// Локально можно положить android/key.properties (storeFile, storePassword, keyAlias, keyPassword) — он в .gitignore.
+// Нет ни того, ни другого — сборка подписывается отладочным ключом, как раньше (для разработки).
+val keyProps = Properties().apply {
+    val f = rootProject.file("key.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun keyValue(prop: String, env: String): String? = keyProps.getProperty(prop) ?: System.getenv(env)?.takeIf { it.isNotEmpty() }
+val releaseStoreFile = keyValue("storeFile", "ANDROID_KEYSTORE_PATH")
 
 android {
     // Lint в релизной сборке падает на коде плагинов (image_picker): проверка не нужна для сборки APK
