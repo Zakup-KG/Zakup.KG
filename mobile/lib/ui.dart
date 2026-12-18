@@ -842,3 +842,25 @@ Timer debounce(Timer? t, VoidCallback f, [int ms = 300]) {
   t?.cancel();
   return Timer(Duration(milliseconds: ms), f);
 }
+
+/// Сетка карточек, где высота ряда — по самой высокой карточке ряда, а не одна на всех (без пустого места внизу).
+class EqualRows extends StatelessWidget {
+  final List<Widget> children;
+  final int columns;
+  final double gap;
+  const EqualRows({super.key, required this.children, this.columns = 2, this.gap = 10});
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        for (var i = 0; i < children.length; i += columns) ...[
+          if (i > 0) SizedBox(height: gap),
+          IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (var j = i; j < i + columns; j++) ...[
+                if (j > i) SizedBox(width: gap),
+                Expanded(child: j < children.length ? children[j] : const SizedBox.shrink()),
+              ],
+            ]),
+          ),
+        ],
+      ]);
+}

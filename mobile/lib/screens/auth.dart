@@ -451,7 +451,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         leading: complete && widget.complete ? IconButton(icon: const ZIcon(Icons.arrow_back), onPressed: () => app.logout()) : null,
       ),
       body: ListView(padding: const EdgeInsets.all(20), children: [
-        Text(tr(complete ? 'Осталось указать данные компании' : 'Добро пожаловать в B2B платформу!'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+        Text(tr(complete ? 'Осталось указать данные компании' : 'Добро пожаловать в B2B платформу!'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
         const Gap(14),
         if (!complete) ...[
           SegmentedButton<String>(

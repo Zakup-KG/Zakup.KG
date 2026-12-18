@@ -31,7 +31,6 @@ class _CourierOrdersState extends State<CourierOrders> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(tr('Заказы')), actions: [
-          if (app.flag('qr_delivery')) IconButton(tooltip: tr('Сканировать QR'), icon: const ZIcon(Icons.qr_code_scanner), onPressed: () => scanAny(context)),
           const BellButton(),
         ]),
         body: Column(children: [

@@ -76,19 +76,36 @@ class _RootState extends State<Root> {
     super.dispose();
   }
 
+  // Нет связи при запуске: показываем «Нет связи» с повтором, а вход не стираем (раньше приложение выходило из аккаунта).
+  bool offline = false;
+
   Future<void> boot() async {
+    final started = DateTime.now();
+    if (offline) setState(() => offline = false);
     final r = pb.authStore.record;
     if (pb.authStore.isValid && r != null && r.collectionName == 'users') {
-      try {
-        await pb.collection('users').authRefresh();
-        await app.afterLogin();
-      } catch (e) {
-        if (errStatus(e) == 0) {
-          toast(tr('Нет связи с сервером'), bad: true);
+      for (var attempt = 0;; attempt++) {
+        try {
+          await pb.collection('users').authRefresh();
+          await app.afterLogin();
+          break;
+        } catch (e) {
+          if (errStatus(e) == 0) {
+            if (attempt < 2) {
+              await Future<void>.delayed(Duration(milliseconds: 800 * (attempt + 1)));
+              continue;
+            }
+            if (mounted) setState(() => offline = true);
+            return;
+          }
+          pb.authStore.clear();
+          break;
         }
-        pb.authStore.clear();
       }
     }
+    // Заставку показываем хотя бы 1,2 с, чтобы анимация не мелькала
+    final left = const Duration(milliseconds: 1200) - DateTime.now().difference(started);
+    if (left > Duration.zero) await Future<void>.delayed(left);
     if (mounted) setState(() => booting = false);
     if (!booting && serverURL().isEmpty && mounted) {
       WidgetsBinding.instance.addPostFrameCallback((_) => serverSheet(context, required: true));
@@ -97,7 +114,7 @@ class _RootState extends State<Root> {
 
   @override
   Widget build(BuildContext context) {
-    if (booting) return const Scaffold(body: Center(child: Logo(size: 96)));
+    if (booting) return SplashScreen(offline: offline, onRetry: boot);
     return ListenableBuilder(
       listenable: app,
       builder: (context, _) {
@@ -106,6 +123,60 @@ class _RootState extends State<Root> {
         if (app.role == null || app.co == null && app.role != 'courier') return const LoginScreen();
         return HomeShell(key: ValueKey('${app.uid}-${app.role}'));
       },
+    );
+  }
+}
+
+/// Заставка при запуске: логотип плавно появляется и «дышит», под ним название. Если нет связи — сообщение и повтор.
+class SplashScreen extends StatefulWidget {
+  final bool offline;
+  final VoidCallback onRetry;
+  const SplashScreen({super.key, required this.offline, required this.onRetry});
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMixin {
+  late final AnimationController intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 700))..forward();
+  late final AnimationController pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    intro.dispose();
+    pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fade = CurvedAnimation(parent: intro, curve: Curves.easeOut);
+    return Scaffold(
+      backgroundColor: const Color(0xFF0E1411),
+      body: Center(
+        child: FadeTransition(
+          opacity: fade,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ScaleTransition(
+              scale: Tween(begin: .96, end: 1.04).animate(CurvedAnimation(parent: pulse, curve: Curves.easeInOut)),
+              child: ScaleTransition(scale: Tween(begin: .7, end: 1.0).animate(CurvedAnimation(parent: intro, curve: Curves.easeOutBack)), child: const Logo(size: 104)),
+            ),
+            const SizedBox(height: 22),
+            const Text('Zakup.KG', style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: .3)),
+            const SizedBox(height: 6),
+            Text(tr('B2B Экосистема Поставок'), style: const TextStyle(color: Color(0xFF9DB0A4), fontSize: 15)),
+            const SizedBox(height: 34),
+            if (!widget.offline)
+              const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.6, color: Color(0xFF2FA65C)))
+            else ...[
+              Text(tr('Нет связи с сервером'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
+              const SizedBox(height: 6),
+              Text(tr('Проверьте интернет и попробуйте ещё раз'), style: const TextStyle(color: Color(0xFF9DB0A4))),
+              const SizedBox(height: 16),
+              FilledButton(onPressed: widget.onRetry, child: Text(tr('Повторить'))),
+            ],
+          ]),
+        ),
+      ),
     );
   }
 }
