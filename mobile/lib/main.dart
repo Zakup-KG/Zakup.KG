@@ -79,16 +79,14 @@ class _RootState extends State<Root> {
 
   // Нет связи при запуске: показываем «Нет связи» с повтором, а вход не стираем (раньше приложение выходило из аккаунта).
   bool offline = false;
-  bool fastBoot = false;
 
   Future<void> boot() async {
     final started = DateTime.now();
     if (offline) setState(() => offline = false);
     // Вход и данные компании сохранены с прошлого раза: открываем сразу, проверяем в фоне.
+    // Анимация запуска — только когда входа нет (первый запуск, после выхода); с сохранённым входом сразу главный экран.
     if (app.restoreSession()) {
-      fastBoot = true;
-      await Future<void>.delayed(const Duration(milliseconds: 1250)); // быстрая анимация запуска
-      if (mounted) setState(() => booting = false);
+      booting = false; // ещё до первого кадра: заставку не показываем вовсе
       _refreshSession();
       return;
     }
@@ -142,7 +140,7 @@ class _RootState extends State<Root> {
 
   @override
   Widget build(BuildContext context) {
-    if (booting) return SplashScreen(offline: offline, fast: fastBoot, onRetry: boot);
+    if (booting) return SplashScreen(offline: offline, onRetry: boot);
     return ListenableBuilder(
       listenable: app,
       builder: (context, _) {
@@ -158,17 +156,15 @@ class _RootState extends State<Root> {
 /// Заставка при запуске: логотип плавно появляется и «дышит», под ним название. Если нет связи — сообщение и повтор.
 class SplashScreen extends StatefulWidget {
   final bool offline;
-  final bool fast; // вход сохранён: та же анимация, но быстрее (~1,2 с), чтобы не тормозить запуск
   final VoidCallback onRetry;
-  const SplashScreen({super.key, required this.offline, required this.onRetry, this.fast = false});
+  const SplashScreen({super.key, required this.offline, required this.onRetry});
   @override
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
 class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
-  // Полная анимация — 3,3 с по шкале сайта; быстрая проигрывает её до появления названия за 1,2 с.
-  late final double _span = widget.fast ? 2.75 : 3.3;
-  late final AnimationController anim = AnimationController(vsync: this, duration: Duration(milliseconds: widget.fast ? 1200 : 3300))..forward();
+  // Анимация — 3,3 с, как на сайте
+  late final AnimationController anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 3300))..forward();
 
   @override
   void dispose() {
@@ -182,7 +178,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       backgroundColor: const Color(0xFF0E1411), // как у системной заставки Android — без вспышки при переходе
       body: Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          AnimatedBuilder(animation: anim, builder: (_, _) => BootAnimation(t: anim.value * _span)),
+          AnimatedBuilder(animation: anim, builder: (_, _) => BootAnimation(t: anim.value * 3.3)),
           if (widget.offline) ...[
             const SizedBox(height: 30),
             Text(tr('Нет связи с сервером'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
