@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'boot_anim.dart';
 import 'core.dart';
 import 'i18n.dart';
 import 'push.dart';
@@ -78,13 +79,15 @@ class _RootState extends State<Root> {
 
   // Нет связи при запуске: показываем «Нет связи» с повтором, а вход не стираем (раньше приложение выходило из аккаунта).
   bool offline = false;
+  bool fastBoot = false;
 
   Future<void> boot() async {
     final started = DateTime.now();
     if (offline) setState(() => offline = false);
     // Вход и данные компании сохранены с прошлого раза: открываем сразу, проверяем в фоне.
     if (app.restoreSession()) {
-      await Future<void>.delayed(const Duration(milliseconds: 600)); // заставка не мелькает
+      fastBoot = true;
+      await Future<void>.delayed(const Duration(milliseconds: 1250)); // быстрая анимация запуска
       if (mounted) setState(() => booting = false);
       _refreshSession();
       return;
@@ -110,8 +113,8 @@ class _RootState extends State<Root> {
         }
       }
     }
-    // Заставку показываем хотя бы 0,6 с, чтобы анимация не мелькала
-    final left = const Duration(milliseconds: 600) - DateTime.now().difference(started);
+    // Анимацию запуска показываем до конца, как на сайте (2,6 с); проверка входа идёт одновременно с ней
+    final left = const Duration(milliseconds: 2600) - DateTime.now().difference(started);
     if (left > Duration.zero) await Future<void>.delayed(left);
     if (mounted) setState(() => booting = false);
     if (!booting && serverURL().isEmpty && mounted) {
@@ -139,7 +142,7 @@ class _RootState extends State<Root> {
 
   @override
   Widget build(BuildContext context) {
-    if (booting) return SplashScreen(offline: offline, onRetry: boot);
+    if (booting) return SplashScreen(offline: offline, fast: fastBoot, onRetry: boot);
     return ListenableBuilder(
       listenable: app,
       builder: (context, _) {
@@ -155,52 +158,40 @@ class _RootState extends State<Root> {
 /// Заставка при запуске: логотип плавно появляется и «дышит», под ним название. Если нет связи — сообщение и повтор.
 class SplashScreen extends StatefulWidget {
   final bool offline;
+  final bool fast; // вход сохранён: та же анимация, но быстрее (~1,2 с), чтобы не тормозить запуск
   final VoidCallback onRetry;
-  const SplashScreen({super.key, required this.offline, required this.onRetry});
+  const SplashScreen({super.key, required this.offline, required this.onRetry, this.fast = false});
   @override
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMixin {
-  late final AnimationController intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 700))..forward();
-  late final AnimationController pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat(reverse: true);
+class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
+  // Полная анимация — 3,3 с по шкале сайта; быстрая проигрывает её до появления названия за 1,2 с.
+  late final double _span = widget.fast ? 2.75 : 3.3;
+  late final AnimationController anim = AnimationController(vsync: this, duration: Duration(milliseconds: widget.fast ? 1200 : 3300))..forward();
 
   @override
   void dispose() {
-    intro.dispose();
-    pulse.dispose();
+    anim.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final fade = CurvedAnimation(parent: intro, curve: Curves.easeOut);
     return Scaffold(
-      backgroundColor: const Color(0xFF0E1411),
+      backgroundColor: const Color(0xFF0E1411), // как у системной заставки Android — без вспышки при переходе
       body: Center(
-        child: FadeTransition(
-          opacity: fade,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            ScaleTransition(
-              scale: Tween(begin: .96, end: 1.04).animate(CurvedAnimation(parent: pulse, curve: Curves.easeInOut)),
-              child: ScaleTransition(scale: Tween(begin: .7, end: 1.0).animate(CurvedAnimation(parent: intro, curve: Curves.easeOutBack)), child: const Logo(size: 104)),
-            ),
-            const SizedBox(height: 22),
-            const Text('Zakup.KG', style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: .3)),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          AnimatedBuilder(animation: anim, builder: (_, _) => BootAnimation(t: anim.value * _span)),
+          if (widget.offline) ...[
+            const SizedBox(height: 30),
+            Text(tr('Нет связи с сервером'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
             const SizedBox(height: 6),
-            Text(tr('B2B Экосистема Поставок'), style: const TextStyle(color: Color(0xFF9DB0A4), fontSize: 15)),
-            const SizedBox(height: 34),
-            if (!widget.offline)
-              const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.6, color: Color(0xFF2FA65C)))
-            else ...[
-              Text(tr('Нет связи с сервером'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
-              const SizedBox(height: 6),
-              Text(tr('Проверьте интернет и попробуйте ещё раз'), style: const TextStyle(color: Color(0xFF9DB0A4))),
-              const SizedBox(height: 16),
-              FilledButton(onPressed: widget.onRetry, child: Text(tr('Повторить'))),
-            ],
-          ]),
-        ),
+            Text(tr('Проверьте интернет и попробуйте ещё раз'), style: const TextStyle(color: Color(0xFF9DB0A4))),
+            const SizedBox(height: 16),
+            FilledButton(onPressed: widget.onRetry, child: Text(tr('Повторить'))),
+          ],
+        ]),
       ),
     );
   }
