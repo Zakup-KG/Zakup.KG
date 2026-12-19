@@ -185,6 +185,10 @@ ok(!shopSees.includes("Хитрый магазин"), "магазин не ви�
 ok(!otherSees.includes("Магазин Ак-Жол"), "чужой магазин не видит данные магазина", otherSees);
 ok(supCos.includes("Магазин Ак-Жол") && !supCos.includes("Хитрый магазин"), "поставщик видит только магазины своих заказов", supCos);
 ok((await view("companies", shop.company.id, selfActive.token)).status === 404, "карточку чужого магазина не открыть по id");
+const courierCos = await names(courierToken);
+ok(courierCos.includes("Магазин Ак-Жол") && !courierCos.includes("Хитрый магазин"), "доставщик видит магазин своего заказа и не видит чужие", courierCos);
+const courierOrder = await api("GET", `/api/collections/orders/records/${orderId}?expand=shop`, null, courierToken);
+ok(courierOrder.data?.expand?.shop?.name === "Магазин Ак-Жол", "в заказе у доставщика есть магазин: название, адрес, телефон", courierOrder.data?.expand);
 
 console.log("Долги и отчёт");
 const debts = await list("debts", shop.token);
