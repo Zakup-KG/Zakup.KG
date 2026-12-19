@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core.dart';
 import '../i18n.dart';
+import '../img_cache.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'docs.dart';
@@ -257,6 +258,7 @@ class _BrowseState extends State<_Browse> {
           child: ListenableBuilder(
             listenable: app,
             builder: (context, _) => Loader<({List<J> items, int total})>(
+              cache: 'browse-${widget.feed}',
               keyValue: _k,
               load: load,
               listen: [tickOf(key)],
@@ -310,7 +312,7 @@ class _ItemScreenState extends State<ItemScreen> {
               for (final ph in photos)
                 GestureDetector(
                   onTap: () => zoom(context, fileURL(p, ph, thumb: '600x0'), nameVol(p)),
-                  child: Container(decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)), clipBehavior: Clip.antiAlias, child: Image.network(fileURL(p, ph, thumb: '600x0'), fit: BoxFit.contain)),
+                  child: Container(decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)), clipBehavior: Clip.antiAlias, child: Image(image: cachedImage(fileURL(p, ph, thumb: '600x0')), fit: BoxFit.contain)),
                 ),
             ]),
           ),
@@ -629,6 +631,7 @@ class _ShopOrdersState extends State<ShopOrders> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(tr('Мои заказы')), actions: const [BellButton()]),
         body: Loader<({List<int> counts, List<J> items, int total})>(
+          cache: 'shop-orders',
           keyValue: _k,
           load: load,
           listen: [tickOf('sorders'), app.ordersTick],
@@ -664,6 +667,7 @@ class ShopOrderScreen extends StatelessWidget {
   const ShopOrderScreen(this.id, {super.key});
   @override
   Widget build(BuildContext context) => Loader<J>(
+        cache: 'order:$id',
         load: () async => (await pb.collection('orders').getOne(id, expand: ORDER_EXPAND)).toJson(),
         listen: [app.ordersTick],
         build: (context, o, reload) {

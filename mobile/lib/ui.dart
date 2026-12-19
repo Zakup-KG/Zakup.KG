@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'core.dart';
 import 'i18n.dart';
+import 'img_cache.dart';
 import 'zicon.dart';
 
 export 'zicon.dart';
@@ -367,7 +368,7 @@ class ProdImg extends StatelessWidget {
       decoration: BoxDecoration(color: url.isEmpty ? z.soft : Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: z.line)),
       clipBehavior: Clip.antiAlias,
       padding: const EdgeInsets.all(4),
-      child: url.isEmpty ? ZIcon(Icons.photo_camera_outlined, color: z.muted) : Image.network(url, fit: BoxFit.contain, errorBuilder: (_, _, _) => ZIcon(Icons.image_not_supported_outlined, color: z.muted)),
+      child: url.isEmpty ? ZIcon(Icons.photo_camera_outlined, color: z.muted) : Image(image: cachedImage(url), fit: BoxFit.contain, errorBuilder: (_, _, _) => ZIcon(Icons.image_not_supported_outlined, color: z.muted)),
     );
     if (url.isEmpty) return box;
     return GestureDetector(onTap: () => zoom(context, big.isEmpty ? url : big, name), child: box);
@@ -382,7 +383,7 @@ void zoom(BuildContext context, String url, String name) {
       child: Material(
         color: Colors.black87,
         child: SafeArea(child: Column(children: [
-          Expanded(child: InteractiveViewer(child: Center(child: Image.network(url, fit: BoxFit.contain)))),
+          Expanded(child: InteractiveViewer(child: Center(child: Image(image: cachedImage(url), fit: BoxFit.contain)))),
           if (name.isNotEmpty) Padding(padding: const EdgeInsets.all(16), child: Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700))),
         ])),
       ),
@@ -491,7 +492,9 @@ class Loader<T> extends StatefulWidget {
   final Widget Function(BuildContext, T, Future<void> Function() reload) build;
   final List<Listenable> listen;
   final Object? keyValue;
-  const Loader({super.key, required this.load, required this.build, this.listen = const [], this.keyValue});
+  /// Имя для памяти: экран, открытый снова, сразу показывает прошлые данные, а свежие подгружает в фоне.
+  final String? cache;
+  const Loader({super.key, required this.load, required this.build, this.listen = const [], this.keyValue, this.cache});
   @override
   State<Loader<T>> createState() => _LoaderState<T>();
 }
@@ -502,11 +505,22 @@ class _LoaderState<T> extends State<Loader<T>> {
   bool loading = true;
   int _gen = 0;
 
+  String? get _key => widget.cache == null ? null : '${widget.cache}|${widget.keyValue}';
+  T? get _cached {
+    final k = _key, v = k == null ? null : screenCache[k];
+    return v is T ? v : null;
+  }
+
   @override
   void initState() {
     super.initState();
     for (final l in widget.listen) {
       l.addListener(_quiet);
+    }
+    final c = _cached;
+    if (c != null) {
+      data = c;
+      loading = false;
     }
     reload();
   }
@@ -515,6 +529,8 @@ class _LoaderState<T> extends State<Loader<T>> {
   void didUpdateWidget(covariant Loader<T> old) {
     super.didUpdateWidget(old);
     if (old.keyValue != widget.keyValue) {
+      final c = _cached;
+      if (c != null) data = c;
       reload();
     }
   }
@@ -543,6 +559,8 @@ class _LoaderState<T> extends State<Loader<T>> {
       final d = await widget.load();
       if (!mounted || g != _gen) return;
       _fails = 0;
+      final k = _key;
+      if (k != null) screenCache[k] = d;
       setState(() {
         data = d;
         err = null;
@@ -804,7 +822,7 @@ class MiniAvatar extends StatelessWidget {
         boxShadow: z.shGreen,
       ),
       child: url.isNotEmpty
-          ? Image.network(url, fit: BoxFit.cover, width: 44, height: 44, errorBuilder: (_, _, _) => Text(initials(name), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)))
+          ? Image(image: cachedImage(url), fit: BoxFit.cover, width: 44, height: 44, errorBuilder: (_, _, _) => Text(initials(name), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)))
           : Text(initials(name).characters.take(1).toString(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
     );
   }
@@ -823,7 +841,7 @@ class Avatar extends StatelessWidget {
       decoration: BoxDecoration(color: z.greenBg, shape: BoxShape.circle),
       clipBehavior: Clip.antiAlias,
       alignment: Alignment.center,
-      child: url.isNotEmpty ? Image.network(url, fit: BoxFit.cover, width: size, height: size) : Text(initials(name), style: TextStyle(color: z.green, fontWeight: FontWeight.w800, fontSize: size * .36)),
+      child: url.isNotEmpty ? Image(image: cachedImage(url), fit: BoxFit.cover, width: size, height: size) : Text(initials(name), style: TextStyle(color: z.green, fontWeight: FontWeight.w800, fontSize: size * .36)),
     );
   }
 }
