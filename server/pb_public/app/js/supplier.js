@@ -6,6 +6,7 @@ import {
   fmtPhone, ph9, phoneMask, fullPhone, initials, shortName, callBtns, loadScript, catName
 } from './core.js';
 import { itemRows, liveItems, liveSum, payBlock, invoiceBlock, prepareInv, hasInvoice } from './common.js';
+import { trText } from './i18n.js';
 
 // =====================================================================
 //                               ЗАКАЗЫ
@@ -229,6 +230,7 @@ function openEditor(id) {
   $('#ed-hidden').innerHTML = p && p.hidden ? '<svg class="ic"><use href="#i-lock"/></svg><span>Товар скрыт модератором Zakup.KG' + (p.hidden_reason ? ': ' + esc(p.hidden_reason) : '') + '. Исправьте карточку и напишите в поддержку.</span>' : '';
   $('#ed-err').hidden = true; $('#ed-save').textContent = p ? 'Сохранить изменения' : 'Сохранить товар';
   $('#ed-save').disabled = !working();
+  const cur = S.cats.find(k => k.id === ed.cat); $('#ed-cat-q').value = cur ? trText(cur.name) : ''; catSugg(false);
   renderEditor();
 }
 function renderEditor() {
@@ -237,7 +239,7 @@ function renderEditor() {
     '<button type="button" class="ph-del" data-phdel="' + i + '" aria-label="Удалить фото">×</button></div>').join('') +
     (n < 5 ? '<label class="ph-add" for="ph-input"><svg class="ic"><use href="#i-camera"/></svg>' + (n ? 'Ещё фото' : 'Добавить') + '</label>' : '');
   const c = $('#ph-count'); c.textContent = n < 1 ? 'Нужно минимум 1 фото' : n + ' из 5'; c.className = 'ph-count ' + (n < 1 ? 'bad' : 'ok');
-  $('#ed-cats').innerHTML = S.cats.map(k => '<button type="button" class="chip sm' + (k.id === ed.cat ? ' on' : '') + '" data-ecat="' + k.id + '">' + esc(k.name) + '</button>').join('');
+  $('#ed-cat-ok').hidden = !ed.cat;
   $$('#ed-type button').forEach(b => { const on = b.dataset.t === ed.type; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   $$('#ed-unit button').forEach(b => b.classList.toggle('on', b.dataset.u === ed.unit));
   const T = TYPE[ed.type]; $('#ed-pack-f').hidden = !T.packL; if (T.packL) $('#ed-pack-l').textContent = T.packL; $('#ed-price-s').textContent = T.per;
@@ -253,7 +255,39 @@ $('#ph-input').addEventListener('change', e => {
   e.target.value = ''; renderEditor();
 });
 $('#ed-photos').addEventListener('click', e => { const d = e.target.closest('[data-phdel]'); if (d) { e.stopPropagation(); ed.photos.splice(+d.dataset.phdel, 1); renderEditor(); } });
-$('#ed-cats').addEventListener('click', e => { const b = e.target.closest('[data-ecat]'); if (b) { ed.cat = b.dataset.ecat; renderEditor(); } });
+// Категория: поле с подсказками, как в приложении. Сначала категории, которые начинаются с набранного, потом те,
+// где оно встречается внутри. Набрали название целиком — категория выбрана и без нажатия на подсказку.
+const catNorm = s => String(s || '').toLowerCase().replace(/ё/g, 'е').trim();
+const catMatch = (k, q) => [k.name, trText(k.name)].map(catNorm);
+function catList(q) {
+  q = catNorm(q); if (!q) return S.cats;
+  const starts = S.cats.filter(k => catMatch(k).some(n => n.startsWith(q)));
+  return starts.concat(S.cats.filter(k => !starts.includes(k) && catMatch(k).some(n => n.includes(q))));
+}
+let catAct = -1;
+function catSugg(show) {
+  const box = $('#ed-cats'), inp = $('#ed-cat-q');
+  if (!show) { box.hidden = true; inp.setAttribute('aria-expanded', 'false'); catAct = -1; return; }
+  const list = catList(inp.value);
+  box.innerHTML = list.length ? list.map((k, i) => '<button type="button" role="option" class="' + (i === catAct ? 'act' : '') + '" data-ecat="' + k.id + '">' + esc(k.name) + '</button>').join('')
+    : '<div class="none">Нет такой категории</div>';
+  box.hidden = false; inp.setAttribute('aria-expanded', 'true');
+}
+function pickCat(id) { const k = S.cats.find(c => c.id === id); if (!k) return; ed.cat = id; $('#ed-cat-q').value = trText(k.name); catSugg(false); renderEditor(); }
+$('#ed-cat-q').addEventListener('focus', () => catSugg(true));
+$('#ed-cat-q').addEventListener('input', e => {
+  const q = catNorm(e.target.value), exact = S.cats.filter(k => catMatch(k).includes(q));
+  ed.cat = exact.length === 1 ? exact[0].id : ''; catAct = -1; catSugg(true); renderEditor();
+});
+$('#ed-cat-q').addEventListener('keydown', e => {
+  const n = catList($('#ed-cat-q').value).length; if (!n) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); catAct = (catAct + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; catSugg(true); }
+  else if (e.key === 'Enter' && !$('#ed-cats').hidden) { e.preventDefault(); const k = catList($('#ed-cat-q').value)[catAct < 0 ? 0 : catAct]; if (k) pickCat(k.id); }
+  else if (e.key === 'Escape') catSugg(false);
+});
+$('#ed-cat-q').addEventListener('blur', () => setTimeout(() => catSugg(false), 150));
+$('#ed-cats').addEventListener('mousedown', e => e.preventDefault()); // клик по подсказке не уводит фокус из поля
+$('#ed-cats').addEventListener('click', e => { const b = e.target.closest('[data-ecat]'); if (b) pickCat(b.dataset.ecat); });
 $('#ed-type').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { ed.type = b.dataset.t; renderEditor(); } });
 $('#ed-unit').addEventListener('click', e => { const b = e.target.closest('[data-u]'); if (b) { ed.unit = b.dataset.u; renderEditor(); } });
 $('#ed-ret').addEventListener('click', () => { ed.ret = !ed.ret; renderEditor(); });
