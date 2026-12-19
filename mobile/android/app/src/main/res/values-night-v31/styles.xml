@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android 12 и новее: системная заставка — значок приложения на тёмном фоне Zakup.KG -->
+    <!-- Android 12 и новее: системную заставку отключить нельзя, поэтому она — только тёмный фон Zakup.KG
+         с пустым значком. Сразу после неё идёт анимация запуска в приложении на том же фоне. -->
     <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@drawable/launch_background</item>
         <item name="android:windowSplashScreenBackground">@color/zk_splash_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/zk_splash_blank</item>
     </style>
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
-        <item name="android:windowBackground">?android:colorBackground</item>
+        <item name="android:windowBackground">@color/zk_splash_bg</item>
     </style>
 </resources>
