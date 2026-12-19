@@ -34,6 +34,10 @@ void main() {
     expect(b, png);
     expect(hits, 1);
 
+    // Выход из аккаунта стирает сохранённые картинки
+    await clearImageCache();
+    expect(Directory('${tmp.path}/zk_img').existsSync(), false);
+
     await tmp.delete(recursive: true);
   });
 }

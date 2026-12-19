@@ -27,6 +27,15 @@ Future<Directory> _dir() => _dirF ??= () async {
       return d;
     }();
 
+Future<void> clearImageCache() async {
+  try {
+    final d = await _dir();
+    _dirF = null; // папка создастся заново при следующей картинке
+    await d.delete(recursive: true);
+  } catch (_) {}
+  PaintingBinding.instance.imageCache.clear(); // и из памяти
+}
+
 // Имя файла — FNV-1a 64 от адреса (адреса длинные, и в них есть символы, недопустимые в имени файла).
 String _name(String url) {
   var h = 0xcbf29ce484222325;

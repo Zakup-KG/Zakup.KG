@@ -8,6 +8,7 @@ import 'package:pocketbase/pocketbase.dart';
 
 import 'core.dart';
 import 'i18n.dart';
+import 'img_cache.dart';
 import 'push.dart';
 
 class CartItem {
@@ -124,6 +125,7 @@ class AppState extends ChangeNotifier {
   void logout() {
     screenCache.clear();
     prefs.remove('zk-boot');
+    clearImageCache();
     stopLive();
     disablePush();
     pb.authStore.clear();

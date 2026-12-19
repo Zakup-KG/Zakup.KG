@@ -97,7 +97,7 @@ class _RootState extends State<Root> {
           await app.afterLogin();
           break;
         } catch (e) {
-          if (errStatus(e) == 0) {
+          if (serverBusy(e)) {
             if (attempt < 2) {
               await Future<void>.delayed(Duration(milliseconds: 800 * (attempt + 1)));
               continue;
@@ -127,7 +127,7 @@ class _RootState extends State<Root> {
       await app.afterLogin();
     } catch (e) {
       if (app.me == null) return;
-      if (errStatus(e) == 0) {
+      if (serverBusy(e)) {
         final wait = Duration(seconds: attempt < 3 ? 5 << attempt : 60);
         Future<void>.delayed(wait, () { if (mounted && app.me != null) _refreshSession(attempt + 1); });
         return;

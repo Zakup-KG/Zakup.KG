@@ -164,6 +164,13 @@ String errText(Object? err) {
 
 int errStatus(Object? e) => e is ClientException ? e.statusCode : -1;
 
+/// Сервер сейчас не может ответить: нет связи (0), перегрузка (429) или сервер перезапускается — Funnel отвечает
+/// 502/503/504. Вход при этом не стираем, а пробуем позже. Выход — только на 400/401/403/404 (вход недействителен).
+bool serverBusy(Object? e) {
+  final s = errStatus(e);
+  return s == 0 || s == 429 || s >= 500;
+}
+
 // ---------- Числа ----------
 String fmt(num? n) {
   final v = (n ?? 0).round();
