@@ -64,18 +64,25 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          # Номер сборки — номер запуска в Actions: каждый новый APK «новее» предыдущего
-          flutter build apk --release --build-number=${{ github.run_number }} --dart-define=ZAKUP_SERVER=${{ vars.ZAKUP_SERVER }}
-          cp build/app/outputs/flutter-apk/app-release.apk zakup-kg.apk
+          # Номер сборки — номер запуска в Actions: каждый новый APK «новее» предыдущего.
+          # Отдельный APK под каждый тип процессора (--split-per-abi) в 2–3 раза меньше общего:
+          # zakup-kg.apk — для современных телефонов (arm64, почти все Android с 2017 года),
+          # zakup-kg-old.apk — для старых 32-битных телефонов (armeabi-v7a).
+          flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm --build-number=${{ github.run_number }} --dart-define=ZAKUP_SERVER=${{ vars.ZAKUP_SERVER }}
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk zakup-kg.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk zakup-kg-old.apk
+          ls -lh zakup-kg*.apk
           rm -f "$RUNNER_TEMP/zakup-release.jks"
       - name: Чей ключ в APK
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$APKSIGNER" verify --print-certs zakup-kg.apk | grep -E "certificate DN|SHA-256" || true
+          for f in zakup-kg.apk zakup-kg-old.apk; do echo "$f:"; "$APKSIGNER" verify --print-certs "$f" | grep -E "certificate DN|SHA-256" || true; done
       - uses: actions/upload-artifact@v4
         with:
           name: zakup-kg-android
-          path: mobile/zakup-kg.apk
+          path: |
+            mobile/zakup-kg.apk
+            mobile/zakup-kg-old.apk
 
   ios:
     name: iPhone (IPA без подписи)
@@ -128,9 +135,10 @@ jobs:
           NOTES="Ветка ${{ github.ref_name }}, коммит ${GITHUB_SHA::7}, $(date -u +'%d.%m.%Y %H:%M') UTC.
 
           - zakup-kg.apk — Android: скачать на телефон и открыть, разрешить установку из этого источника.
+          - zakup-kg-old.apk — Android для старых телефонов: если zakup-kg.apk пишет «Приложение не установлено» или «несовместимо».
           - zakup-kg.ipa — iPhone: установить через SideStore, AltStore или LiveContainer (файл без подписи Apple)."
           gh release delete "$TAG" --cleanup-tag -y || true
-          FILES="out/zakup-kg.apk"
+          FILES="out/zakup-kg.apk out/zakup-kg-old.apk"
           if [ -f out/zakup-kg.ipa ]; then FILES="$FILES out/zakup-kg.ipa"; else NOTES="$NOTES
 
           Сборка для iPhone в этот раз не получилась, в выпуске только APK."; fi

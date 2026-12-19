@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core.dart';
 import '../i18n.dart';
+import '../img_cache.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'docs.dart';
@@ -311,7 +312,7 @@ class _ItemScreenState extends State<ItemScreen> {
               for (final ph in photos)
                 GestureDetector(
                   onTap: () => zoom(context, fileURL(p, ph, thumb: '600x0'), nameVol(p)),
-                  child: Container(decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)), clipBehavior: Clip.antiAlias, child: Image.network(fileURL(p, ph, thumb: '600x0'), fit: BoxFit.contain)),
+                  child: Container(decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)), clipBehavior: Clip.antiAlias, child: Image(image: cachedImage(fileURL(p, ph, thumb: '600x0')), fit: BoxFit.contain)),
                 ),
             ]),
           ),
