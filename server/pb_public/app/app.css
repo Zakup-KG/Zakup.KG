@@ -537,6 +537,15 @@ details.desc textarea:focus{border-color:var(--green)}
 .rj-text:focus{border-color:#D8392C}
 .code-row{display:flex;gap:8px}.code-row input{flex:1}
 .cat-pick{display:flex;flex-wrap:wrap;gap:6px}
+/* Категория товара: поле с подсказками, как в приложении */
+.cat-ac{position:relative}
+.cat-ac input{padding-right:44px}
+.cat-ok{position:absolute;right:14px;top:14px;display:flex;color:var(--green)}
+.cat-ok[hidden]{display:none}
+.cat-sugg{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;max-height:260px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:6px}
+.cat-sugg button{display:block;width:100%;text-align:left;padding:11px 12px;border:none;background:transparent;border-radius:10px;font-size:15px;font-weight:600;color:var(--text)}
+.cat-sugg button:hover,.cat-sugg button.act{background:var(--soft)}
+.cat-sugg .none{padding:11px 12px;color:var(--muted);font-size:14px}
 .chip.sm{height:32px;font-size:13px;padding:0 12px;box-shadow:none}
 .vol-row{display:flex;gap:8px;align-items:center}.vol-row input{flex:1}
 .seg.units{width:168px;flex-shrink:0}.seg.units button{height:42px}
