@@ -23,7 +23,7 @@ env:
   # тест останавливается и чужой файл не запускается.
   PB_VERSION: '0.43.1'
   PB_IMAGE: 'ghcr.io/muchobien/pocketbase:0.43.1'
-  PB_SHA256: 'ЗАПОЛНИТЬ'
+  PB_SHA256: '5e8f374ac9128c6f48db7ab47401817a7689589e16fcce4eaa1eac897be3e509'
 
 jobs:
   smoke:
