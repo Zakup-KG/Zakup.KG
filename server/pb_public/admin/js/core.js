@@ -57,7 +57,7 @@ document.addEventListener('click', e => { const w = e.target.closest && e.target
 // Временный пароль: буквы и цифры без похожих символов (l, 1, 0, o).
 export function genPassword() {
   const a = 'abcdefghjkmnpqrstuvwxyz', n = '23456789'; let p = '';
-  for (let i = 0; i < 10; i++) { const s = i % 3 === 2 ? n : a; p += s[Math.floor(Math.random() * s.length)]; }
+  for (let i = 0; i < 10; i++) { const s = i % 3 === 2 ? n : a; p += s[crypto.getRandomValues(new Uint32Array(1))[0] % s.length]; }
   return p;
 }
 
@@ -174,6 +174,14 @@ export const moreRow = (shown, total, cols) => total > shown ? '<tr style="curso
 export const emptyRow = (cols, t) => '<tr style="cursor:default"><td colspan="' + cols + '" class="empty">' + (t || 'Ничего не найдено') + '</td></tr>';
 export const loadingCard = () => '<div class="card"><div class="mt-load">Загружаем…</div></div>';
 export const errorCard = ex => '<div class="card"><div class="empty">Не удалось загрузить: ' + esc(errText(ex)) + '</div><button class="btn ghost sm" data-retry style="align-self:center">Повторить</button></div>';
+// Условие «название компании похоже на q» для фильтра: сначала находим компании, потом сравниваем по их id.
+// Искать сразу по supplier.name нельзя: на десятках тысяч заказов такой запрос занимал полминуты.
+export async function byCompany(q, ...fields) {
+  const r = await pb.collection('companies').getList(1, 40, { filter: pb.filter('name ~ {:q}', { q }), fields: 'id', skipTotal: true });
+  return r.items.map(c => fields.map(x => x + " = '" + c.id + "'").join(' || '));
+}
+// Склеить условия через «или».
+export const or = (...parts) => parts.flat().filter(Boolean).join(' || ');
 // Безопасное значение для фильтра PocketBase.
 export const f = (expr, params) => pb.filter(expr, params);
 

@@ -55,7 +55,7 @@ class _SupplierOrdersState extends State<SupplierOrders> {
     return Scaffold(
       appBar: AppBar(title: Text(tr('Заказы')), actions: [const BellButton(), viewBtn('orders', () => setState(() {}), def: 'list')]),
       body: Column(children: [
-        pendingBanner(context, 'supplier', app.co),
+        ListenableBuilder(listenable: app, builder: (context, _) => pendingBanner(context, 'supplier', app.co)),
         Expanded(child: Loader<({List<int> counts, List<J> items, int total})>(
           cache: 'supplier-orders',
           keyValue: _k,
@@ -393,7 +393,7 @@ class _SupplierProductsState extends State<SupplierProducts> {
       appBar: AppBar(title: Text(tr('Товары')), actions: [TopBtn(Icons.table_view_outlined, tooltip: tr('Загрузить прайс из Excel'), onPressed: () => priceImportSheet(context)), viewBtn('products', () => setState(() {})), const BellButton()]),
       floatingActionButton: FloatingActionButton.extended(onPressed: add, icon: const ZIcon(Icons.add), label: Text(tr('Добавить товар'))),
       body: Column(children: [
-        pendingBanner(context, 'supplier', app.co),
+        ListenableBuilder(listenable: app, builder: (context, _) => pendingBanner(context, 'supplier', app.co)),
         Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 10), child: TextField(controller: search, onChanged: (_) => _t = debounce(_t, () => setState(() { page = 1; _k++; })), decoration: searchDeco(context, tr('Название или штрихкод')))),
         Expanded(child: Loader<({List<J> items, int total})>(
           cache: 'products',
@@ -679,7 +679,7 @@ class _CouriersScreenState extends State<CouriersScreen> {
         label: Text(tr('Добавить')),
       ),
       body: Column(children: [
-        pendingBanner(context, 'supplier', app.co),
+        ListenableBuilder(listenable: app, builder: (context, _) => pendingBanner(context, 'supplier', app.co)),
         Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 10), child: TextField(controller: search, onChanged: (_) => setState(() {}), decoration: searchDeco(context, tr('Поиск')))),
         Expanded(child: Loader<(List<J>, Map<String, int>)>(
           cache: 'couriers',

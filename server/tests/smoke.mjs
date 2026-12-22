@@ -112,6 +112,76 @@ ok(newPass.status === 200, "поставщик меняет пароль дос�
 const courierToken = await login("users", courierPhone, "newpass123");
 ok(!!courierToken, "доставщик входит с новым паролем");
 
+console.log("Кто что видит: товары и компании");
+{
+  const rival = await register("supplier", "31", "Конкурент");
+  const waitSup = await register("supplier", "32", "Поставщик ждёт");
+  await update("companies", rival.company.id, { status: "active" }, admin);
+  const rivalCourier = await create("users", { phone: phone("33"), name: "Чужой курьер", role: "courier", password: "pass12345", passwordConfirm: "pass12345" }, rival.token);
+  const rivalCourierT = await login("users", phone("33"), "pass12345");
+  const juice = await create("products", { supplier: rival.company.id, category: cats.data.items[0].id, name: "Сок конкурента", pack_type: "piece", price: 70, in_stock: true }, rival.token);
+  ok(rivalCourier.status === 200 && juice.status === 200, "второй поставщик работает", juice.data);
+  const lonePhone = phone("34");
+  await create("users", { phone: lonePhone, name: "Без компании", role: "shop", password: "pass12345", passwordConfirm: "pass12345" });
+  const lone = await login("users", lonePhone, "pass12345");
+  const others = [["неодобренный магазин", selfActive.token, []], ["неодобренный поставщик", waitSup.token, []], ["аккаунт без компании", lone, []],
+    ["гость", undefined, []], ["второй поставщик", rival.token, [juice.data.id]], ["доставщик второго", rivalCourierT, [juice.data.id]]];
+  for (const [who, t, own] of others) {
+    const seen = (await list("products", t)).data.items || [];
+    ok(seen.every((p) => own.includes(p.id)) && seen.length === own.length, who + " не видит чужие товары списком", seen.map((p) => p.name));
+    ok((await view("products", kefir.data.id, t)).status === 404, who + " не открывает чужой товар по id");
+  }
+  ok((await list("products", sup.token)).data.items.every((p) => p.supplier === sup.company.id), "поставщик видит только свои товары");
+  ok((await view("products", juice.data.id, courierToken)).status === 404, "доставщик не открывает товар чужого поставщика");
+  const feed = (await list("products", shop.token)).data.items.map((p) => p.name);
+  ok(feed.includes("Кефир") && feed.includes("Сок конкурента"), "одобренный магазин видит каталог всех поставщиков", feed);
+
+  const cos = async (t) => ((await list("companies", t)).data.items || []).map((c) => c.name).sort().join();
+  ok((await cos(lone)) === "", "аккаунт без компании не видит чужие ИНН и телефоны", await cos(lone));
+  ok((await cos(selfActive.token)) === "Хитрый магазин", "неодобренный магазин видит только свою компанию", await cos(selfActive.token));
+  ok((await cos(waitSup.token)) === "Поставщик ждёт", "неодобренный поставщик видит только свою компанию", await cos(waitSup.token));
+  ok((await cos(rival.token)) === "Конкурент", "поставщик не видит других поставщиков", await cos(rival.token));
+  ok((await cos(shop.token)) === ["Дистрибьютор", "Конкурент", "Магазин Ак-Жол"].join(), "магазин видит поставщиков и не видит другие магазины", await cos(shop.token));
+  await update("products", juice.data.id, { archived: true, in_stock: false }, rival.token);
+  await update("companies", rival.company.id, { status: "blocked", block_reason: "тест" }, admin);
+}
+
+console.log("Защита аккаунта и заявок");
+{
+  ok((await update("users", shop.user.id, { phone: phone("35") }, shop.token)).status === 400, "номер для входа сам себе не сменить");
+  ok((await update("users", courier.data.id, { phone: courierPhone, name: "Азамат" }, sup.token)).status === 200, "поставщик правит своего доставщика");
+  const reset = await create("support_tickets", { kind: "password_reset", user: shop.user.id, phone: sup.phone, subject: "Сброс" }, shop.token);
+  ok(reset.data.kind === "question" && reset.data.phone === shop.phone, "вошедший не просит сброс пароля на чужой номер", reset.data);
+  await update("support_tickets", reset.data.id, { status: "closed" }, admin);
+  const bad = await create("profile_change_requests", { company: shop.company.id, requested_by: shop.user.id, changes: { name: { new: { a: 1 } } } }, shop.token);
+  ok(bad.status === 400, "новое название — только текст", bad.data);
+  const fake = await create("profile_change_requests", { company: selfActive.company.id, requested_by: selfActive.user.id, changes: { name: { old: "Подделка", new: "Новое" } } }, selfActive.token);
+  ok(fake.data.changes?.name?.old === "Хитрый магазин", "«было» в заявке пишет сервер", fake.data);
+  await update("profile_change_requests", fake.data.id, { status: "rejected", reject_reason: "тест" }, admin);
+  const long = await create("broadcasts", { audience: "all", text: "я".repeat(501), sent_by: adminRec.id }, admin);
+  ok(long.status === 400, "рассылка длиннее уведомления не принимается", long.data);
+  const funnel = { "Tailscale-Funnel-Request": "?1" };
+  const hit = (path, method = "GET", token) => fetch(URL_ + path, { method, headers: { ...funnel, "Content-Type": "application/json", ...(token ? { Authorization: token } : {}) },
+    body: method === "POST" ? JSON.stringify({ identity: SU_EMAIL, password: SU_PASSWORD }) : undefined }).then((r) => r.status);
+  const suCol = (await api("GET", "/api/collections/_superusers", null, su)).data.id;
+  for (const name of ["_superusers", "_SUPERUSERS", "_super%75sers", suCol]) {
+    ok((await hit(`/api/collections/${name}/auth-with-password`, "POST")) === 404, "вход разработчика из интернета закрыт: " + name);
+  }
+  ok((await hit("/_/")) === 404 && (await hit("/api/settings", "GET", su)) === 404, "панель и ключ разработчика из интернета не действуют");
+  ok((await hit("/api/collections/products/records", "GET", shop.token)) === 200, "обычные запросы из интернета работают");
+  const filt = (f, t, sort = "") => list("products", t, `&filter=${encodeURIComponent(f)}&sort=${encodeURIComponent(sort)}`).then((r) => r.status);
+  ok((await filt('supplier.orders_via_supplier.total > 1', shop.token)) === 400 && (await filt("", shop.token, "supplier.name")) === 400, "фильтр через чужие таблицы пользователям закрыт");
+  ok((await filt('name ~ "a.b \\" c.d" || barcode = "1.x"', shop.token)) === 200, "точка внутри текста поиска не мешает");
+  ok((await filt('supplier.name ~ "Дистр"', admin)) === 200, "админу фильтр по связям нужен и работает");
+  const cc = (await api("GET", "/api/zakup/catalog-counts", null, shop.token)).data, ccNo = (await api("GET", "/api/zakup/catalog-counts", null, selfActive.token)).data;
+  const seenNow = (await list("products", shop.token)).data.items.length;
+  ok(cc.total === seenNow && Object.values(cc.counts).reduce((a, b) => a + b, 0) === seenNow && ccNo.total === 0, "числа у категорий совпадают с каталогом, неодобренному — пусто", [cc, seenNow, ccNo]);
+  for (const p of ["/app/", "/admin/"]) {
+    const csp = (await fetch(URL_ + p)).headers.get("content-security-policy") || "";
+    ok(csp.includes("script-src 'self';") && !(await (await fetch(URL_ + p)).text()).match(/<script>/), "страница " + p + " выполняет только свои скрипты", csp);
+  }
+}
+
 console.log("Заказ");
 // Клиент заранее придумывает id заказа (15 символов a-z0-9), чтобы заказ и строки ушли одним запросом.
 const orderId = ("o" + run + Math.random().toString(36).slice(2) + "000000000000000").slice(0, 15);
@@ -136,6 +206,8 @@ let order = (await api("GET", `/api/collections/orders/records/${orderId}`, null
 ok(order.status === "new", "статус ставит сервер");
 ok(order.total === 960 * 2 + 85 * 10, "сумма считается по ценам из базы, а не из приложения", order.total);
 ok(order.number > 0, "номер заказа поставлен сервером", order.number);
+const huge = await create("order_items", { order: orderId, product: kefir.data.id, qty: 100001 }, shop.token);
+ok(huge.status >= 400, "больше 100 000 единиц в строке не заказать");
 const goneItem = await create("order_items", { order: orderId, product: gone.data.id, qty: 1 }, shop.token);
 ok(goneItem.status >= 400, "товар не в наличии заказать нельзя");
 
@@ -198,6 +270,7 @@ ok(daily.data.items.length === 1 && daily.data.items[0].orders_count === 1, "о�
 const shopDaily = await list("daily_sales", shop.token);
 ok(shopDaily.data.items.length === 0, "магазин не видит отчёт поставщика");
 await update("orders", orderId, { paid: true }, sup.token);
+ok((await update("orders", orderId, { paid: false }, sup.token)).status === 400, "погашенный долг поставщик не возвращает");
 const debts2 = await list("debts", shop.token);
 ok(debts2.data.items.length === 0, "после оплаты долга нет");
 

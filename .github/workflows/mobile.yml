@@ -16,8 +16,10 @@ on:
       - '.github/workflows/mobile.yml'
   workflow_dispatch:
 
+# Чужое действие (flutter-action) закреплено на проверенном коммите: рядом с ним ключ подписи. Менять что-либо в
+# репозитории может только последняя задача — выкладка в Releases.
 permissions:
-  contents: write
+  contents: read
 
 env:
   FLUTTER_VERSION: '3.50.1'
@@ -35,7 +37,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -117,7 +119,7 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -142,6 +144,8 @@ jobs:
     if: always() && github.event_name != 'pull_request' && needs.android.result == 'success'
     needs: [android, ios]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:

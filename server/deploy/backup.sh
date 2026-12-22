@@ -2,6 +2,7 @@
 # Копия базы Zakup.KG на другой диск. Запускается cron'ом раз в сутки, хранит 30 последних копий.
 # Пример: sudo crontab -e  →  30 3 * * * /opt/zakup/server/deploy/backup.sh /mnt/backup
 set -euo pipefail
+umask 077 # в копии телефоны и ИНН: читать её может только владелец (root)
 DEST="${1:?Укажите папку для копий, например /mnt/backup}"
 SRC="${PB_DATA:-/opt/zakup/server/pb_data}"
 mkdir -p "$DEST"

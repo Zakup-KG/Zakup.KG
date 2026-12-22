@@ -7,10 +7,14 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Только https: соединения без шифрования (http) в выпуске запрещены (по умолчанию в Android 9+).
          Для разработки с сервером в домашней сети http разрешён в src/debug и src/profile. -->
+    <!-- Вход в аккаунт не попадает в резервные копии телефона (Google Диск, перенос на другой телефон) -->
     <application
         android:label="Zakup.KG"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/no_backup">
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -29,9 +29,22 @@ onRecordUpdateRequest((e) => {
   if (e.record.getBool("blocked") && !e.record.original().getBool("blocked")) {
     e.record.refreshTokenKey();
   }
+  // Телефон — это вход в аккаунт: сам себе его не меняют (доставщику — его поставщик, остальным — Zakup.KG).
+  if (z.isUser(e) && e.auth.id === e.record.id && e.record.getString("phone") !== e.record.original().getString("phone")) {
+    throw new BadRequestError("Номер для входа меняет поддержка Zakup.KG.");
+  }
   if (e.record.getString("company") !== e.record.original().getString("company") ||
       e.record.getString("role") !== e.record.original().getString("role")) {
     z.checkOneAccountPerCompany(e.app, e.record);
+  }
+  e.next();
+}, "users");
+
+// Магазин видит доставщика, который везёт его заказ: имя, телефон, фото — без служебных полей аккаунта.
+onRecordEnrich((e) => {
+  const who = e.requestInfo ? e.requestInfo.auth : null;
+  if (who && who.collection().name === "users" && who.id !== e.record.id && who.getString("role") !== "supplier") {
+    e.record.hide("last_login", "blocked", "block_reason", "language", "created", "updated");
   }
   e.next();
 }, "users");

@@ -184,10 +184,13 @@ class _BrowseState extends State<_Browse> {
     } else {
       if (cat.isNotEmpty) f.add(pf('category = {:c}', {'c': cat}));
       if (q.isNotEmpty) f.add(searchFilter(q));
-      if (catCounts.isEmpty) {
-        for (final id in ['', ...app.cats.map((c) => '${c['id']}')]) {
-          catCounts[id] = await app.count('products', VISIBLE + (id.isNotEmpty ? ' && ${pf('category = {:c}', {'c': id})}' : ''));
-        }
+      if (catCounts.isEmpty && app.working) {
+        // Числа у категорий — одним запросом и не задерживая сам каталог
+        pb.send<Map<String, dynamic>>('/api/zakup/catalog-counts').then((r) {
+          if (!mounted) return;
+          final m = r['counts'] as Map;
+          setState(() => catCounts = {'': (r['total'] as num).toInt(), for (final c in app.cats) '${c['id']}': (m['${c['id']}'] as num? ?? 0).toInt()});
+        }, onError: (_) {});
       }
     }
     final r = await pb.collection('products').getList(page: 1, perPage: page * 40, filter: f.join(' && '), sort: widget.feed ? '-created' : 'name,price', expand: 'supplier');
@@ -248,7 +251,7 @@ class _BrowseState extends State<_Browse> {
       ),
       body: Column(children: [
         const Gap(12),
-        pendingBanner(context, 'shop', app.co),
+        ListenableBuilder(listenable: app, builder: (context, _) => pendingBanner(context, 'shop', app.co)),
         if (widget.feed)
           Chips<String>(options: const [('all', 'Все'), ('new', 'Новинки'), ('sale', 'Скидки')], value: filter, onPick: (v) { filter = v; search.clear(); page = 1; again(); })
         else
@@ -261,13 +264,13 @@ class _BrowseState extends State<_Browse> {
               cache: 'browse-${widget.feed}',
               keyValue: _k,
               load: load,
-              listen: [tickOf(key)],
+              listen: [tickOf(key), app.companyTick],
               build: (context, d, reload) {
                 final q = search.text.trim();
                 final title = widget.feed ? (q.isNotEmpty ? '${tr('Найдено')}: ${d.total}' : tr(filter == 'new' ? 'Новинки' : filter == 'sale' ? 'Скидки' : 'Свежие товары')) : null;
                 return pullList(onRefresh: () async { catCounts = {}; await reload(); }, children: [
                   if (title != null) Padding(padding: const EdgeInsets.fromLTRB(2, 0, 2, 10), child: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: zk(context).muted))),
-                  if (d.items.isEmpty) EmptyBox(Icons.search, tr('Ничего не найдено')) else productGrid(context, d.items, (prefs.getString('zk-v-$key') ?? 'grid') == 'grid'),
+                  if (d.items.isEmpty) app.working ? EmptyBox(Icons.search, tr('Ничего не найдено')) : EmptyBox(Icons.lock_outline, tr('Каталог откроется, когда Zakup.KG проверит вашу компанию')) else productGrid(context, d.items, (prefs.getString('zk-v-$key') ?? 'grid') == 'grid'),
                   if (d.total > d.items.length) Padding(padding: const EdgeInsets.only(top: 12), child: OutlinedButton(onPressed: () { page++; again(); }, child: Text('${tr('Показать ещё')} (${d.items.length} ${tr('из')} ${d.total})'))),
                 ]);
               },

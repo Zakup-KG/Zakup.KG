@@ -14,6 +14,19 @@ ExecStart=/opt/zakup/server/pocketbase serve --http 127.0.0.1:8030
 Restart=always
 RestartSec=5
 LimitNOFILE=4096
+# Защита: даже если в программе найдут дыру, она не получит прав root, не изменит систему и не прочитает домашние папки.
+# Новые файлы (база, фото) читает только пользователь zakup.
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077
 
 [Install]
 WantedBy=multi-user.target

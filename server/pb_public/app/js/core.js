@@ -218,7 +218,7 @@ export function renderNav() {
 export const working = () => S.co && S.co.status === 'active';
 export function syncBanners() {
   let t = '';
-  if (S.co && S.co.status === 'pending') t = S.role === 'shop' ? 'Компания на проверке Zakup.KG. Каталог открыт, заказы можно будет отправлять после проверки.'
+  if (S.co && S.co.status === 'pending') t = S.role === 'shop' ? 'Компания на проверке Zakup.KG. Каталог и заказы откроются после проверки.'
     : S.role === 'supplier' ? 'Компания на проверке Zakup.KG. Товары и заказы откроются после проверки.' : 'Компания поставщика на проверке Zakup.KG.';
   $$('[data-pending]').forEach(b => { b.hidden = !t; b.querySelector('span').textContent = t; });
 }

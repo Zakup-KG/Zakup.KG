@@ -11,7 +11,9 @@ onRecordCreateRequest((e) => {
   if (z.isUser(e)) {
     r.set("user", e.auth.id);
     r.set("company", e.auth.getString("company"));
-    if (!r.getString("phone")) r.set("phone", e.auth.getString("phone"));
+    // Вошедший пишет только от себя: «Забыли пароль» на чужой номер так не отправить.
+    r.set("kind", "question");
+    r.set("phone", e.auth.getString("phone"));
   } else if (!e.auth) {
     // «Забыли пароль» без входа: только телефон.
     r.set("kind", "password_reset");
@@ -34,14 +36,23 @@ onRecordUpdateRequest((e) => {
 onRecordCreateRequest((e) => {
   const z = require(`${__hooks}/lib/zakup.js`);
   const r = e.record;
-  const changes = r.get("changes");
-  const keys = Object.keys(changes ? JSON.parse(toString(changes)) || {} : {});
+  const raw = r.get("changes");
+  const changes = (raw ? JSON.parse(toString(raw)) : null) || {};
+  const keys = Object.keys(changes);
   if (!keys.length) throw new BadRequestError("Нет изменений.");
+  // «Было» пишет сервер из карточки компании: по нему сотрудник Zakup.KG решает, одобрять ли запрос.
+  const company = e.app.findRecordById("companies", r.getString("company"));
+  const clean = {};
   for (const k of keys) {
     if (z.COMPANY_REQUEST_FIELDS.indexOf(k) === -1) {
       throw new BadRequestError("Поле «" + k + "» нельзя изменить через запрос.");
     }
+    const v = changes[k];
+    const next = v !== null && typeof v === "object" && "new" in v ? v.new : v;
+    if (typeof next !== "string" || !next.trim() || next.length > 300) throw new BadRequestError("Проверьте новые данные компании.");
+    clean[k] = { old: company.getString(k), new: next.trim() };
   }
+  r.set("changes", clean);
   r.set("status", "new");
   r.set("decided_by", "");
   e.next();
