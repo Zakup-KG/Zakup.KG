@@ -541,6 +541,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await pb.collection('users').authWithPassword(phone, b.text);
       app.me = pb.authStore.record!.toJson();
+      app.connectFcm().ignore();
     } catch (_) {}
     a.clear(); b.clear(); c.clear();
     setState(() => busy = false);
