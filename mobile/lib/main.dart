@@ -10,6 +10,7 @@ import 'core.dart';
 import 'i18n.dart';
 import 'push.dart';
 import 'screens/auth.dart';
+import 'screens/common.dart';
 import 'screens/home.dart';
 import 'state.dart';
 import 'ui.dart';
@@ -23,6 +24,10 @@ Future<void> main() async {
   themeN.value = prefs.getString('zk-theme') ?? 'auto';
   initClient();
   unawaited(initPush()); // не задерживает запуск
+  onPushTap = (order) {
+    final c = navKey.currentContext;
+    if (app.me != null && c != null) openOrderById(c, order);
+  };
   runApp(const ZakupApp());
 }
 

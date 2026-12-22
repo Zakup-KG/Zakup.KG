@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.util.Properties
 
 plugins {
@@ -17,6 +18,23 @@ val keyProps = Properties().apply {
 fun keyValue(prop: String, env: String): String? = keyProps.getProperty(prop) ?: System.getenv(env)?.takeIf { it.isNotEmpty() }
 val releaseStoreFile = keyValue("storeFile", "ANDROID_KEYSTORE_PATH")
 
+// Push через Firebase. Настройки — файл google-services.json из консоли Firebase (в .gitignore; в GitHub Actions
+// приходит из секрета GOOGLE_SERVICES_JSON). Делаем то же, что плагин google-services: кладём их в ресурсы APK.
+// Нет файла — сборка без Firebase, уведомления работают по-старому (проверка раз в 15 минут).
+val firebaseValues: Map<String, String> = file("google-services.json").takeIf { it.exists() }?.let { f ->
+    val root = JsonSlurper().parse(f) as Map<*, *>
+    val project = root["project_info"] as Map<*, *>
+    val client = (root["client"] as List<*>).map { it as Map<*, *> }.firstOrNull {
+        ((it["client_info"] as Map<*, *>)["android_client_info"] as Map<*, *>)["package_name"] == "kg.zakup.zakup_kg"
+    } ?: throw GradleException("google-services.json: нет приложения kg.zakup.zakup_kg")
+    mapOf(
+        "google_app_id" to (client["client_info"] as Map<*, *>)["mobilesdk_app_id"].toString(),
+        "google_api_key" to ((client["api_key"] as List<*>).first() as Map<*, *>)["current_key"].toString(),
+        "gcm_defaultSenderId" to project["project_number"].toString(),
+        "project_id" to project["project_id"].toString(),
+    )
+} ?: emptyMap()
+
 android {
     // Lint в релизной сборке падает на коде плагинов (image_picker): проверка не нужна для сборки APK
     lint {
@@ -35,7 +53,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        resValues = true
+    }
+
     defaultConfig {
+        firebaseValues.forEach { (name, value) -> resValue("string", name, value) }
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "kg.zakup.zakup_kg"
         // You can update the following values to match your application needs.

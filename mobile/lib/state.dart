@@ -103,8 +103,16 @@ class AppState extends ChangeNotifier {
         await markPushSeen(prefs, r.items.isEmpty ? DateTime.now().toUtc().toIso8601String().replaceFirst('T', ' ') : '${r.items.first.data['created']}');
       }
       await enablePush();
+      await connectFcm();
     } catch (_) {}
   }
+
+  /// Сказать серверу, что push этого аккаунта слать на этот телефон. Вызывается после каждого входа
+  /// и после смены пароля: сервер при ней забывает все телефоны аккаунта.
+  Future<void> connectFcm() => enableFcm(prefs, (fid) async {
+        final r = await pb.send<Map<String, dynamic>>('/api/zakup/push/register', method: 'POST', body: {'fid': fid, 'platform': 'android'});
+        return r['enabled'] == true;
+      });
 
   /// Проверить новые уведомления (на случай, если живое соединение прервалось) и показать их push.
   Future<void> checkPush() async {
@@ -127,7 +135,11 @@ class AppState extends ChangeNotifier {
     prefs.remove('zk-boot');
     clearImageCache();
     stopLive();
-    disablePush();
+    final fid = savedFid(prefs), token = pb.authStore.token;
+    if (fid.isNotEmpty && token.isNotEmpty) {
+      pb.send<dynamic>('/api/zakup/push/unregister', method: 'POST', body: {'fid': fid}, headers: {'Authorization': token}).ignore();
+    }
+    disablePush(prefs);
     pb.authStore.clear();
     me = null;
     co = null;
@@ -235,7 +247,7 @@ class AppState extends ChangeNotifier {
           if (e.action == 'create' && fromSupport(r)) {
             if (appInFront) {
               toasts.add(tr('Новый ответ поддержки'));
-            } else {
+            } else if (!fcmOn(prefs)) {
               pushSupport('${tr('Новый ответ поддержки')}: ${r['text'] ?? ''}');
             }
           }

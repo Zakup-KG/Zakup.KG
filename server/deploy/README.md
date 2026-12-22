@@ -139,7 +139,42 @@ sudo crontab -e
 Восстановление: остановить сервер, распаковать архив, положить `data_….db` как `pb_data/data.db`, папку `storage`
 в `pb_data/`, запустить сервер.
 
-## 8. Обновление
+## 8. Push-уведомления
+
+Без этого раздела телефон с закрытым приложением сам проверяет уведомления примерно раз в 15 минут. С Firebase
+(бесплатно) push приходит сразу. Работает на Android; для iPhone нужен платный аккаунт Apple.
+
+**Проект Firebase** (один раз, в браузере):
+
+1. <https://console.firebase.google.com> → создать проект, например `zakup-kg`. Google Analytics не нужна.
+2. Добавить приложение **Android**, имя пакета — ровно `kg.zakup.zakup_kg`. Скачать `google-services.json`; остальные шаги
+   мастера пропустить.
+3. Настройки проекта → «Сервисные аккаунты» (Service accounts) → «Создать новый закрытый ключ». Скачается ещё один `.json`.
+
+**Второй файл — секретный ключ.** Кто его получит, сможет слать push от имени Zakup.KG. Не присылайте его в чаты и не
+кладите в репозиторий.
+
+**Приложение.** GitHub → репозиторий → Settings → Secrets and variables → Actions → Secrets → New repository secret: имя
+`GOOGLE_SERVICES_JSON`, значение — всё содержимое `google-services.json`. Push появятся в следующей сборке APK.
+
+**Сервер.** Перенесите секретный ключ на сервер (например, `scp ключ.json ЛОГИН@IP_СЕРВЕРА:~/firebase-key.json`) и выполните:
+
+```bash
+sudo install -o zakup -g zakup -m 600 ~/firebase-key.json /opt/zakup/firebase-key.json
+rm ~/firebase-key.json
+which curl openssl
+sudo systemctl restart zakup
+```
+
+Последняя проверка должна показать два пути. Если чего-то нет: `sudo apt install -y curl openssl`.
+
+**Проверка:** войдите в новое приложение, закройте его (смахните из списка) и отправьте рассылку из админки. Push должен
+прийти за несколько секунд. Не пришёл — Панель PocketBase → Logs, поиск «Push»: там причина. Пустые Logs и нет телефона в
+коллекции `push_devices` — приложение собрано без `GOOGLE_SERVICES_JSON` или нет разрешения на уведомления.
+
+Выключить push: удалить `/opt/zakup/firebase-key.json`. Приложения вернутся к проверке раз в 15 минут после следующего запуска.
+
+## 9. Обновление
 
 ```bash
 sudo -u zakup git -C /opt/zakup/repo pull

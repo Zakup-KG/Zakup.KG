@@ -372,5 +372,99 @@ ok(site.status === 200 && /<html/i.test(site.text) && site.enc === "gzip", "са
 const apiPage = await page("/api/health");
 ok(apiPage.status === 200 && JSON.parse(apiPage.text).code === 200, "ответ API сжат и читается");
 
+// Push: вместо Google — свой маленький сервер, который проверяет подпись и запоминает сообщения.
+// Нужны переменные у сервера и у теста: ZAKUP_FIREBASE_KEY (путь к файлу, тест создаст его сам) и у сервера
+// ZAKUP_FCM_URL=http://127.0.0.1:8099. Без них раздел пропускается.
+if (process.env.ZAKUP_FIREBASE_KEY) {
+  console.log("Push-уведомления");
+  const { createServer } = await import("node:http");
+  const { generateKeyPairSync, createVerify } = await import("node:crypto");
+  const { writeFileSync, rmSync } = await import("node:fs");
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
+  const got = [];
+  let tokens = 0, signed = false, answer = () => [200, { name: "ok" }];
+  const google = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      let out = [404, {}];
+      if (req.url === "/token") {
+        tokens++;
+        const jwt = new URLSearchParams(raw).get("assertion").split(".");
+        const claims = JSON.parse(Buffer.from(jwt[1], "base64url"));
+        signed = createVerify("RSA-SHA256").update(jwt[0] + "." + jwt[1]).verify(publicKey, jwt[2], "base64url") &&
+          claims.iss === "push@test" && claims.scope.endsWith("/firebase.messaging");
+        out = [200, { access_token: "t-" + tokens, expires_in: 3600 }];
+      } else if (req.url === "/v1/projects/zakup-test/messages:send" && req.headers.authorization === "Bearer t-" + tokens) {
+        const m = JSON.parse(raw).message;
+        out = answer(m);
+        if (out[0] === 200) got.push(m);
+      }
+      setTimeout(() => { res.writeHead(out[0], { "Content-Type": "application/json" }); res.end(JSON.stringify(out[1])); }, 300);
+    });
+  });
+  await new Promise((r) => google.listen(8099, "127.0.0.1", r));
+  const until = async (f, ms = 5000) => { for (let t = 0; t < ms; t += 50) { if (await f()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
+  const reg = (fid, token) => api("POST", "/api/zakup/push/register", { fid, platform: "android" }, token);
+  const supT = await login("users", sup.phone, "pass12345");
+  const shopT = shopToken2;
+
+  const off = await reg("fid-supplier-0001", supT);
+  ok(off.status === 200 && off.data.enabled === false, "без ключа Firebase сервер отвечает: push выключены", off);
+  writeFileSync(process.env.ZAKUP_FIREBASE_KEY, JSON.stringify({ project_id: "zakup-test", client_email: "push@test", private_key: privateKey, token_uri: "http://127.0.0.1:8099/token" }));
+  const on = await reg("fid-supplier-0001", supT);
+  ok(on.status === 200 && on.data.enabled === true, "с ключом push включены", on);
+  ok((await reg("fid-supplier-0002")).status === 401, "без входа телефон не зарегистрировать");
+  ok((await reg("плохой", supT)).status === 400, "неверный номер установки отклонён");
+  await reg("fid-shop-000001", shopT);
+  ok((await list("push_devices", supT)).status === 403, "список телефонов пользователям закрыт");
+  ok((await api("POST", "/api/zakup/push/flush", {})).status === 404, "отправку снаружи не запустить");
+
+  const cast = (text) => create("broadcasts", { audience: "all", text, sent_by: adminRec.id }, admin);
+  const t0 = Date.now();
+  ok((await cast("Проверка push 1")).status === 200, "рассылка отправлена");
+  const took = Date.now() - t0;
+  const forText = (t) => got.filter((m) => m.notification.body === t).map((m) => m.fid).sort();
+  await until(() => forText("Проверка push 1").length === 2);
+  ok(forText("Проверка push 1").join() === "fid-shop-000001,fid-supplier-0001", "push пришёл поставщику и магазину, по одному", got);
+  ok(took < 300, "запрос не ждёт ответа Google", took);
+  ok(signed && tokens === 1, "пропуск Google подписан верно и берётся один раз", tokens);
+  ok(got[0]?.android.priority === "HIGH" && got[0]?.android.notification.channel_id === "zakup_main", "push срочный, канал приложения");
+
+  const tk = await create("support_tickets", { kind: "question", user: shop.user.id, subject: "Вопрос про push" }, shopT);
+  await create("ticket_messages", { ticket: tk.data.id, admin: adminRec.id, text: "Ответ push" }, admin);
+  await until(() => forText("Новый ответ поддержки: Ответ push").length > 0);
+  ok(forText("Новый ответ поддержки: Ответ push").join() === "fid-shop-000001", "ответ поддержки приходит только автору");
+
+  await reg("fid-shop-000001", supT);
+  await cast("Проверка push 2");
+  await until(() => forText("Проверка push 2").length === 2);
+  const devs = await list("push_devices", su);
+  ok(devs.data.items.length === 2 && devs.data.items.every((d) => d.user === sup.user.id), "телефон после смены аккаунта привязан к новому", devs.data);
+
+  answer = (m) => (m.fid === "fid-shop-000001" ? [404, { error: { status: "NOT_FOUND", details: [{ errorCode: "UNREGISTERED" }] } }] : [200, {}]);
+  await cast("Проверка push 3");
+  ok(await until(async () => (await list("push_devices", su)).data.items.length === 1), "телефон без приложения убран из списка");
+  answer = () => [503, {}];
+  await cast("Проверка push 4");
+  ok(await until(async () => (await list("push_queue", su)).data.items.some((q) => q.text === "Проверка push 4" && q.attempts === 1 && q.device)), "при сбое Google push остаётся в очереди на повтор");
+  answer = () => [200, {}];
+  await cast("Проверка push 5");
+  await until(() => forText("Проверка push 4").length === 1);
+  ok(forText("Проверка push 4").length === 1, "после сбоя push дошёл");
+
+  await api("POST", "/api/zakup/push/unregister", { fid: "fid-supplier-0001" }, shopT);
+  ok((await list("push_devices", su)).data.items.length === 1, "чужой телефон не отключить");
+  await api("POST", "/api/zakup/push/unregister", { fid: "fid-supplier-0001" }, supT);
+  ok((await list("push_devices", su)).data.items.length === 0, "после выхода телефон отключён");
+  await reg("fid-supplier-0001", supT);
+  await api("POST", `/api/zakup/users/${sup.user.id}/logout`, null, admin);
+  ok((await list("push_devices", su)).data.items.length === 0, "после завершения сеансов телефон отключён");
+  rmSync(process.env.ZAKUP_FIREBASE_KEY);
+  google.close();
+} else {
+  console.log("Push-уведомления: пропущено (нет ZAKUP_FIREBASE_KEY)");
+}
+
 console.log(`\nИтого: ${passed} ok, ${failed} fail`);
 process.exit(failed ? 1 : 0);

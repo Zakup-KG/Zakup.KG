@@ -187,6 +187,11 @@
 **Забыли пароль.** Создать запись в `support_tickets` без входа: kind = password_reset, phone. Админ ставит новый пароль
 в аккаунте.
 
+**Push на телефон.** Каждая запись `notifications` и ответ поддержки уходят ещё и push-уведомлением через Firebase
+(`pb_hooks/push.pb.js`, `pb_hooks/lib/push.js`). Приложение после входа вызывает `POST /api/zakup/push/register` с
+`{fid, platform}`, при выходе — `POST /api/zakup/push/unregister` с `{fid}`. Без ключа Firebase на сервере push выключены.
+Настройка — `deploy/README.md`, раздел «Push-уведомления».
+
 ## Проверка
 
 ```bash

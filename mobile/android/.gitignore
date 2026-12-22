@@ -12,3 +12,6 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Настройки Firebase (в GitHub Actions — секрет GOOGLE_SERVICES_JSON)
+google-services.json
