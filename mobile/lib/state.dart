@@ -8,6 +8,7 @@ import 'package:pocketbase/pocketbase.dart';
 
 import 'core.dart';
 import 'i18n.dart';
+import 'img_cache.dart';
 import 'push.dart';
 
 class CartItem {
@@ -60,12 +61,36 @@ class AppState extends ChangeNotifier {
     cats = (res[1] as List<RecordModel>).map((r) => r.toJson()).toList();
     reasons = (res[2] as List<RecordModel>).map((r) => r.toJson()).toList();
     flags = {for (final f in res[3] as List<RecordModel>) '${f.data['key']}': f.data['enabled'] == true};
+    prefs.setString('zk-boot', jsonEncode({'uid': uid, 'co': co, 'cats': cats, 'reasons': reasons, 'flags': flags}));
     final l = '${me!['language'] ?? ''}';
     if ((l == 'ru' || l == 'ky') && l != lang) setLang(l, fromServer: true);
     loadCart();
     startLive();
     refreshBadges();
     _startPush();
+    notifyListeners();
+    return true;
+  }
+
+  /// Быстрый запуск: вход сохранён, компания и справочники — с прошлого запуска. Главный экран открывается сразу,
+  /// а свежие данные (authRefresh + afterLogin) подгружаются в фоне. false — сохранённого нет, грузим как обычно.
+  bool restoreSession() {
+    final rec = pb.authStore.record;
+    if (!pb.authStore.isValid || rec == null || rec.collectionName != 'users') return false;
+    try {
+      final b = jsonDecode(prefs.getString('zk-boot') ?? '') as Map<String, dynamic>;
+      if (b['uid'] != rec.id || b['co'] == null) return false;
+      me = rec.toJson();
+      role = '${me!['role']}';
+      needsCompany = false;
+      co = Map<String, dynamic>.from(b['co'] as Map);
+      cats = [for (final c in b['cats'] as List) Map<String, dynamic>.from(c as Map)];
+      reasons = [for (final c in b['reasons'] as List) Map<String, dynamic>.from(c as Map)];
+      flags = {for (final e in (b['flags'] as Map).entries) '${e.key}': e.value == true};
+    } catch (_) {
+      return false;
+    }
+    loadCart();
     notifyListeners();
     return true;
   }
@@ -98,6 +123,9 @@ class AppState extends ChangeNotifier {
   }
 
   void logout() {
+    screenCache.clear();
+    prefs.remove('zk-boot');
+    clearImageCache();
     stopLive();
     disablePush();
     pb.authStore.clear();

@@ -70,6 +70,7 @@ class ProfileScreen extends StatelessWidget {
           final courier = app.role == 'courier', co = app.co ?? {}, me = app.me ?? {};
           final av = courier ? fileURL(me, '${me['avatar'] ?? ''}', thumb: '100x100') : fileURL(co, '${co['logo'] ?? ''}', thumb: '100x100');
           return Loader<({int inv, num debt, J? req})>(
+            cache: 'profile',
             load: load,
             listen: [tickOf('profile'), app.ordersTick],
             build: (context, d, reload) => pullList(onRefresh: reload, children: [
@@ -291,6 +292,7 @@ class _SupportScreenState extends State<SupportScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(tr('Поддержка'))),
       body: Loader<(List<J>, List<J>)>(
+        cache: 'support',
         load: load,
         listen: [app.supportTick],
         build: (context, d, reload) {
@@ -347,6 +349,7 @@ class NotificationsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final z = zk(context);
     return Loader<List<J>>(
+      cache: 'notifications',
       load: () async => (await pb.collection('notifications').getList(page: 1, perPage: 60, sort: '-created', expand: 'from_company')).items.map((r) => r.toJson()).toList(),
       listen: [app.notifTick],
       build: (context, list, reload) => Scaffold(
@@ -410,6 +413,7 @@ class DebtsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text(tr('Долги'))),
       body: Loader<List<J>>(
+        cache: 'debts',
         load: () async => (await pb.collection('orders').getFullList(filter: "status = 'delivered' && paid = false", sort: 'delivered_at', expand: 'shop,supplier')).map((r) => r.toJson()).toList(),
         listen: [app.ordersTick],
         build: (context, list, reload) {
@@ -469,6 +473,7 @@ class InvoicesScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text(tr('Накладные'))),
       body: Loader<List<J>>(
+        cache: 'invoices',
         load: () async => (await pb.collection('orders').getList(page: 1, perPage: 100, filter: "status = 'in_work' || status = 'delivered'", sort: '-number', expand: 'shop,supplier')).items.map((r) => r.toJson()).toList(),
         listen: [app.ordersTick],
         build: (context, list, reload) => list.isEmpty
@@ -499,6 +504,7 @@ class InvoiceScreen extends StatelessWidget {
   const InvoiceScreen(this.id, {super.key});
   @override
   Widget build(BuildContext context) => Loader<J>(
+        cache: 'order:$id',
         load: () async => (await pb.collection('orders').getOne(id, expand: ORDER_EXPAND)).toJson(),
         build: (context, o, reload) => Scaffold(
           appBar: AppBar(title: Text('${tr('Накладная №')} ${orderNo(o['number'])}')),

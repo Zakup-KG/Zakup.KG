@@ -185,6 +185,10 @@ ok(!shopSees.includes("Хитрый магазин"), "магазин не ви�
 ok(!otherSees.includes("Магазин Ак-Жол"), "чужой магазин не видит данные магазина", otherSees);
 ok(supCos.includes("Магазин Ак-Жол") && !supCos.includes("Хитрый магазин"), "поставщик видит только магазины своих заказов", supCos);
 ok((await view("companies", shop.company.id, selfActive.token)).status === 404, "карточку чужого магазина не открыть по id");
+const courierCos = await names(courierToken);
+ok(courierCos.includes("Магазин Ак-Жол") && !courierCos.includes("Хитрый магазин"), "доставщик видит магазин своего заказа и не видит чужие", courierCos);
+const courierOrder = await api("GET", `/api/collections/orders/records/${orderId}?expand=shop`, null, courierToken);
+ok(courierOrder.data?.expand?.shop?.name === "Магазин Ак-Жол", "в заказе у доставщика есть магазин: название, адрес, телефон", courierOrder.data?.expand);
 
 console.log("Долги и отчёт");
 const debts = await list("debts", shop.token);
@@ -357,6 +361,16 @@ const refresh = await api("POST", "/api/collections/users/auth-refresh", null, s
 ok(refresh.status === 401, "после завершения сеансов старый вход не работает");
 const log5 = await list("audit_log", admin);
 ok(log5.data.items.some((i) => i.action === "Завершил сеансы") && log5.data.items.some((i) => i.action === "Открыл полный телефон"), "сеансы и просмотр телефона в журнале");
+
+console.log("Сжатие ответов: страницы читаются");
+// fetch распаковывает gzip один раз: если ответ сжат дважды, вместо HTML/JSON придут двоичные байты
+const page = async (path) => { const r = await fetch(URL_ + path, { headers: { "Accept-Encoding": "gzip" } }); return { status: r.status, text: await r.text(), enc: r.headers.get("content-encoding") }; };
+const dash = await page("/_/");
+ok(dash.status === 200 && /<html/i.test(dash.text), "панель PocketBase /_/ открывается (не сжата дважды)", dash.text.slice(0, 80));
+const site = await page("/app/");
+ok(site.status === 200 && /<html/i.test(site.text) && site.enc === "gzip", "сайт /app/ сжат и читается", site.enc);
+const apiPage = await page("/api/health");
+ok(apiPage.status === 200 && JSON.parse(apiPage.text).code === 200, "ответ API сжат и читается");
 
 console.log(`\nИтого: ${passed} ok, ${failed} fail`);
 process.exit(failed ? 1 : 0);

@@ -57,6 +57,7 @@ class _SupplierOrdersState extends State<SupplierOrders> {
       body: Column(children: [
         pendingBanner(context, 'supplier', app.co),
         Expanded(child: Loader<({List<int> counts, List<J> items, int total})>(
+          cache: 'supplier-orders',
           keyValue: _k,
           load: load,
           listen: [tickOf('orders'), app.ordersTick],
@@ -259,6 +260,7 @@ class _SupplierOrderScreenState extends State<SupplierOrderScreen> {
   Widget build(BuildContext context) {
     final z = zk(context);
     return Loader<J>(
+      cache: 'supplier-order:${widget.id}',
       load: load,
       listen: [app.ordersTick],
       build: (context, o, reload) {
@@ -394,6 +396,7 @@ class _SupplierProductsState extends State<SupplierProducts> {
         pendingBanner(context, 'supplier', app.co),
         Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 10), child: TextField(controller: search, onChanged: (_) => _t = debounce(_t, () => setState(() { page = 1; _k++; })), decoration: searchDeco(context, tr('Название или штрихкод')))),
         Expanded(child: Loader<({List<J> items, int total})>(
+          cache: 'products',
           keyValue: _k,
           load: load,
           listen: [tickOf('products')],
@@ -679,6 +682,7 @@ class _CouriersScreenState extends State<CouriersScreen> {
         pendingBanner(context, 'supplier', app.co),
         Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 10), child: TextField(controller: search, onChanged: (_) => setState(() {}), decoration: searchDeco(context, tr('Поиск')))),
         Expanded(child: Loader<(List<J>, Map<String, int>)>(
+          cache: 'couriers',
           keyValue: _k,
           load: load,
           listen: [tickOf('couriers'), app.ordersTick],
@@ -801,6 +805,7 @@ class _CourierDetailState extends State<CourierDetail> {
           ),
         ]),
         body: Loader<(List<int>, List<J>)>(
+          cache: 'courier:${widget.c['id']}',
           keyValue: _k,
           load: load,
           build: (context, d, reload) => pullList(onRefresh: reload, children: [
@@ -909,6 +914,7 @@ class _ReportScreenState extends State<ReportScreen> {
         Chips<int>(options: RP, value: per, onPick: (v) => setState(() { per = v; _k++; })),
         const Gap(8),
         Expanded(child: Loader<J>(
+          cache: 'report',
           keyValue: _k,
           load: load,
           build: (context, r, reload) => pullList(onRefresh: reload, children: [

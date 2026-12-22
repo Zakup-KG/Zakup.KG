@@ -36,6 +36,7 @@ class _CourierOrdersState extends State<CourierOrders> {
         body: Column(children: [
           pendingBanner(context, 'courier', app.co),
           Expanded(child: Loader<(List<int>, List<J>)>(
+            cache: 'courier-orders',
             keyValue: _k,
             load: load,
             listen: [tickOf('corders'), app.ordersTick],
@@ -140,6 +141,7 @@ class _CourierOrderScreenState extends State<CourierOrderScreen> {
 
   @override
   Widget build(BuildContext context) => Loader<J>(
+        cache: 'order:${widget.id}',
         load: () async => (await pb.collection('orders').getOne(id, expand: ORDER_EXPAND)).toJson(),
         listen: [app.ordersTick],
         build: (context, o, reload) {

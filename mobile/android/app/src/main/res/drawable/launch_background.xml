@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Заставка при запуске (до первого кадра Flutter): тёмный фон Zakup.KG и логотип по центру.
-     Дальше её сменяет анимированная заставка в приложении (lib/main.dart, SplashScreen). -->
+<!-- Заставка при запуске (до первого кадра Flutter): только тёмный фон Zakup.KG, без значка.
+     Логотип рисует анимация запуска в приложении (lib/boot_anim.dart), фон у неё тот же. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/zk_splash_bg" />
-    <item>
-        <bitmap
-            android:gravity="center"
-            android:src="@mipmap/ic_launcher" />
-    </item>
 </layer-list>

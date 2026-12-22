@@ -208,8 +208,10 @@
       <div class="field"><label for="ed-code">Штрихкод товара</label>
         <div class="code-row"><input id="ed-code" type="text" inputmode="numeric" placeholder="EAN-13, например 4870001154691"></div>
         </div>
-      <div class="field"><span class="label">Категория товара</span><input id="ed-cat" type="hidden">
-        <div class="cat-pick" id="ed-cats"></div></div>
+      <div class="field"><label for="ed-cat-q">Категория товара</label>
+        <div class="cat-ac"><input id="ed-cat-q" type="text" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="ed-cats" aria-expanded="false" placeholder="Начните вводить, например «мол»">
+          <span class="cat-ok" id="ed-cat-ok" hidden><svg class="ic"><use href="#i-check"/></svg></span>
+          <div class="cat-sugg" id="ed-cats" role="listbox" hidden></div></div></div>
       <details class="desc" id="ed-desc-box"><summary>Описание <svg class="ic"><use href="#i-down"/></svg></summary>
         <div class="desc-in"><textarea id="ed-desc" placeholder="Состав, срок хранения, условия поставки…"></textarea></div></details>
       <div class="field"><span class="label">Тип фасовки</span>

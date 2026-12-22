@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'boot_anim.dart';
 import 'core.dart';
 import 'i18n.dart';
 import 'push.dart';
@@ -82,6 +83,13 @@ class _RootState extends State<Root> {
   Future<void> boot() async {
     final started = DateTime.now();
     if (offline) setState(() => offline = false);
+    // Вход и данные компании сохранены с прошлого раза: открываем сразу, проверяем в фоне.
+    // Анимация запуска — только когда входа нет (первый запуск, после выхода); с сохранённым входом сразу главный экран.
+    if (app.restoreSession()) {
+      booting = false; // ещё до первого кадра: заставку не показываем вовсе
+      _refreshSession();
+      return;
+    }
     final r = pb.authStore.record;
     if (pb.authStore.isValid && r != null && r.collectionName == 'users') {
       for (var attempt = 0;; attempt++) {
@@ -90,7 +98,7 @@ class _RootState extends State<Root> {
           await app.afterLogin();
           break;
         } catch (e) {
-          if (errStatus(e) == 0) {
+          if (serverBusy(e)) {
             if (attempt < 2) {
               await Future<void>.delayed(Duration(milliseconds: 800 * (attempt + 1)));
               continue;
@@ -103,12 +111,30 @@ class _RootState extends State<Root> {
         }
       }
     }
-    // Заставку показываем хотя бы 1,2 с, чтобы анимация не мелькала
-    final left = const Duration(milliseconds: 1200) - DateTime.now().difference(started);
+    // Анимацию запуска показываем до конца, как на сайте (2,6 с); проверка входа идёт одновременно с ней
+    final left = const Duration(milliseconds: 2600) - DateTime.now().difference(started);
     if (left > Duration.zero) await Future<void>.delayed(left);
     if (mounted) setState(() => booting = false);
     if (!booting && serverURL().isEmpty && mounted) {
       WidgetsBinding.instance.addPostFrameCallback((_) => serverSheet(context, required: true));
+    }
+  }
+
+  // Фоновая проверка входа после быстрого запуска. Нет связи — пробуем снова (5, 10, 20 с, затем раз в минуту),
+  // приложение тем временем работает с сохранённым входом. Вход больше не действует — экран входа.
+  Future<void> _refreshSession([int attempt = 0]) async {
+    try {
+      await pb.collection('users').authRefresh();
+      await app.afterLogin();
+    } catch (e) {
+      if (app.me == null) return;
+      if (serverBusy(e)) {
+        final wait = Duration(seconds: attempt < 3 ? 5 << attempt : 60);
+        Future<void>.delayed(wait, () { if (mounted && app.me != null) _refreshSession(attempt + 1); });
+        return;
+      }
+      // 401 уже обработан (onUnauthorized); остальные ответы (аккаунт заблокирован) — тоже на вход
+      if (app.me != null) onUnauthorized?.call();
     }
   }
 
@@ -136,46 +162,32 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMixin {
-  late final AnimationController intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 700))..forward();
-  late final AnimationController pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat(reverse: true);
+class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
+  // Анимация — 3,3 с, как на сайте
+  late final AnimationController anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 3300))..forward();
 
   @override
   void dispose() {
-    intro.dispose();
-    pulse.dispose();
+    anim.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final fade = CurvedAnimation(parent: intro, curve: Curves.easeOut);
     return Scaffold(
-      backgroundColor: const Color(0xFF0E1411),
+      backgroundColor: const Color(0xFF0E1411), // как у системной заставки Android — без вспышки при переходе
       body: Center(
-        child: FadeTransition(
-          opacity: fade,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            ScaleTransition(
-              scale: Tween(begin: .96, end: 1.04).animate(CurvedAnimation(parent: pulse, curve: Curves.easeInOut)),
-              child: ScaleTransition(scale: Tween(begin: .7, end: 1.0).animate(CurvedAnimation(parent: intro, curve: Curves.easeOutBack)), child: const Logo(size: 104)),
-            ),
-            const SizedBox(height: 22),
-            const Text('Zakup.KG', style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: .3)),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          AnimatedBuilder(animation: anim, builder: (_, _) => BootAnimation(t: anim.value * 3.3)),
+          if (widget.offline) ...[
+            const SizedBox(height: 30),
+            Text(tr('Нет связи с сервером'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
             const SizedBox(height: 6),
-            Text(tr('B2B Экосистема Поставок'), style: const TextStyle(color: Color(0xFF9DB0A4), fontSize: 15)),
-            const SizedBox(height: 34),
-            if (!widget.offline)
-              const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.6, color: Color(0xFF2FA65C)))
-            else ...[
-              Text(tr('Нет связи с сервером'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
-              const SizedBox(height: 6),
-              Text(tr('Проверьте интернет и попробуйте ещё раз'), style: const TextStyle(color: Color(0xFF9DB0A4))),
-              const SizedBox(height: 16),
-              FilledButton(onPressed: widget.onRetry, child: Text(tr('Повторить'))),
-            ],
-          ]),
-        ),
+            Text(tr('Проверьте интернет и попробуйте ещё раз'), style: const TextStyle(color: Color(0xFF9DB0A4))),
+            const SizedBox(height: 16),
+            FilledButton(onPressed: widget.onRetry, child: Text(tr('Повторить'))),
+          ],
+        ]),
       ),
     );
   }

@@ -17,8 +17,13 @@ permissions:
   contents: read
 
 env:
-  # Рабочая версия — 0.43.0, но на GitHub последняя выложенная 0.40.6: тест проверяется на ней.
-  PB_VERSION: '0.40.6'
+  # Та же версия, что на боевом сервере. На GitHub последний выпуск PocketBase — 0.40.6, 0.43 автор раздаёт со своего
+  # сайта, поэтому бинарник берём из образа Docker. Образ собран не автором PocketBase, поэтому файл сверяется
+  # с контрольной суммой официального бинарника с сервера (sha256sum /opt/zakup/server/pocketbase): если не совпало,
+  # тест останавливается и чужой файл не запускается.
+  PB_VERSION: '0.43.1'
+  PB_IMAGE: 'ghcr.io/muchobien/pocketbase:0.43.1'
+  PB_SHA256: '5e8f374ac9128c6f48db7ab47401817a7689589e16fcce4eaa1eac897be3e509'
 
 jobs:
   smoke:
@@ -32,8 +37,18 @@ jobs:
           node-version: '22'
       - name: Скачать PocketBase
         run: |
-          curl -sSL -o pb.zip "https://github.com/pocketbase/pocketbase/releases/download/v${PB_VERSION}/pocketbase_${PB_VERSION}_linux_amd64.zip"
-          unzip -q pb.zip pocketbase -d "$RUNNER_TEMP/pb"
+          docker pull -q "$PB_IMAGE"
+          id=$(docker create "$PB_IMAGE")
+          # Где лежит pocketbase внутри образа — ищем по имени файла
+          path=$(docker export "$id" | tar -tf - | grep -E '(^|/)pocketbase$' | head -1)
+          mkdir -p "$RUNNER_TEMP/pb"
+          docker cp "$id:/$path" "$RUNNER_TEMP/pb/pocketbase"
+          docker rm "$id" > /dev/null
+          echo "Контрольная сумма: $(sha256sum "$RUNNER_TEMP/pb/pocketbase" | cut -d' ' -f1)"
+          echo "$PB_SHA256  $RUNNER_TEMP/pb/pocketbase" | sha256sum -c - || {
+            echo "::error::PocketBase из образа не совпадает с официальным ($PB_SHA256). Тест остановлен."; exit 1; }
+          chmod +x "$RUNNER_TEMP/pb/pocketbase"
+          "$RUNNER_TEMP/pb/pocketbase" --version
       - name: Запустить сервер
         run: |
           PB="$RUNNER_TEMP/pb/pocketbase"
