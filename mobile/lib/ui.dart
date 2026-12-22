@@ -850,7 +850,7 @@ class Avatar extends StatelessWidget {
 Widget pendingBanner(BuildContext context, String role, J? co) {
   if (co?['status'] != 'pending') return const SizedBox.shrink();
   final t = role == 'shop'
-      ? 'Компания на проверке Zakup.KG. Каталог открыт, заказы можно будет отправлять после проверки.'
+      ? 'Компания на проверке Zakup.KG. Каталог и заказы откроются после проверки.'
       : role == 'supplier'
           ? 'Компания на проверке Zakup.KG. Товары и заказы откроются после проверки.'
           : 'Компания поставщика на проверке Zakup.KG.';

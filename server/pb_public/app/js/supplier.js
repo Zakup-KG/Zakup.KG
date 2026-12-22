@@ -384,12 +384,22 @@ $('#p-import').addEventListener('click', () => {
     const f = ev.target.files[0]; if (!f) return;
     let rows;
     try {
-      const [, buf] = await Promise.all([loadScript('vendor/xlsx.full.min.js'), f.arrayBuffer()]), X = window.XLSX, wb = X.read(buf, { type: 'array' });
-      rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+      rows = await readSheet(await f.arrayBuffer());
     } catch (_) { toast('Не удалось прочитать файл. Сохраните его в Excel как .xlsx и попробуйте ещё раз', true); ev.target.value = ''; return; }
     try { importRows(rows, await myProducts()); } catch (ex) { toast(errText(ex), true); }
   };
 });
+
+// Первый лист файла строками. Читает отдельный поток (js/xlsx-worker.js), не дольше 30 секунд
+function readSheet(buf) {
+  return new Promise((ok, no) => {
+    const w = new Worker('js/xlsx-worker.js'), end = (f, v) => { clearTimeout(t); w.terminate(); f(v); };
+    const t = setTimeout(() => end(no, new Error('слишком долго')), 30000);
+    w.onmessage = e => (e.data.error ? end(no, new Error(e.data.error)) : end(ok, e.data.rows));
+    w.onerror = () => end(no, new Error('не удалось прочитать'));
+    w.postMessage(buf, [buf]);
+  });
+}
 
 function importRows(rows, list) {
   // Строка заголовков: первая из 15 верхних, где есть «Название» и «Цена»

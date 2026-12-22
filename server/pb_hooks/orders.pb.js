@@ -130,6 +130,10 @@ onRecordUpdateRequest((e) => {
     if (r.getBool("paid") && to !== "delivered") {
       throw new BadRequestError("Оплату можно отметить только у доставленного заказа.");
     }
+    // Погашенный долг не «возвращается»: иначе поставщик мог бы молча повесить на магазин уже оплаченный заказ.
+    if (!r.getBool("paid") && !z.isAdmin(e)) {
+      throw new BadRequestError("Заказ уже отмечен оплаченным. Если это ошибка, напишите в поддержку.");
+    }
     r.set("paid_at", r.getBool("paid") ? new DateTime() : "");
   }
 

@@ -1,6 +1,6 @@
 // Пользователи приложения: поиск, блокировка, сброс пароля, заявки «Забыли пароль».
 import {
-  pb, $, esc, tag, muted, ic, count, and, f, act, rerender, debounce, fmtAgo, fmtDate, fmtPhone, maskPhone,
+  pb, $, esc, tag, muted, ic, count, and, or, byCompany, f, act, rerender, debounce, fmtAgo, fmtDate, fmtPhone, maskPhone,
   tabs, searchBox, moreRow, emptyRow, drawer, drawerLoading, drawerWants, reasonModal, confirmModal, passwordModal, modal, modalButtons, modalError, ROLE, errText
 } from '../core.js';
 import { openCompany } from './companies.js';
@@ -19,7 +19,7 @@ const phones = {};
 
 async function load() {
   const digits = st.q.replace(/\D/g, '');
-  const search = st.q ? f('name ~ {:q} || company.name ~ {:q}' + (digits.length >= 3 ? ' || phone ~ {:d}' : ''), { q: st.q, d: digits }) : '';
+  const search = st.q ? or(f('name ~ {:q}' + (digits.length >= 3 ? ' || phone ~ {:d}' : ''), { q: st.q, d: digits }), await byCompany(st.q, 'company')) : '';
   const cur = FILTERS.find(x => x[0] === st.tab)[2];
   const [counts, list, resets] = await Promise.all([
     Promise.all(FILTERS.map(x => count('users', and(x[2], search)))),

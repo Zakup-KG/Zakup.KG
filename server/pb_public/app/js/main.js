@@ -50,6 +50,7 @@ const onChange = col => e => {
     const was = S.co.status; S.co = e.record; renderNav();
     if (was !== S.co.status && S.co.status === 'active') toast('Компания проверена, можно работать');
     if (nav.cur === 's-profile') R.tab_profile();
+    if (was !== S.co.status && (nav.cur === 'm-feed' || nav.cur === 'm-catalog')) R['tab_' + nav.cur.slice(2)](); // каталог открылся
     return;
   }
   if (col === 'settings') { S.flags[e.record.key] = e.record.enabled; return; }
