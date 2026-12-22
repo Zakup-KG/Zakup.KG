@@ -2,8 +2,9 @@
 
 ## Сервер
 
-1. Скачайте PocketBase **0.43** для своей системы (github.com/pocketbase/pocketbase, раздел Releases) и положите
-   файл `pocketbase` (или `pocketbase.exe`) в `server/`. Бинарник и `pb_data/` в git не попадают.
+1. Скачайте PocketBase **0.43.1** для своей системы с сайта автора: <https://ganigeorgiev.com/pocketbase> (в выпусках на
+   GitHub версии 0.43 нет) и положите файл `pocketbase` (или `pocketbase.exe`) в `server/`. Бинарник и
+   `pb_data/` в git не попадают.
 2. Запуск:
 
    ```bash
@@ -37,7 +38,13 @@ PB_SU_EMAIL=su@example.com PB_SU_PASSWORD=supass12345 node tests/smoke.mjs
 
 Тест создаёт свои записи, запускайте его на чистой базе. Ограничение частоты запросов на него не действует: запросы с
 `127.0.0.1` не ограничиваются. В GitHub он запускается сам при изменениях в `server/`
-(`.github/workflows/server.yml`) на PocketBase 0.40.6: версии 0.43 на GitHub нет.
+(`.github/workflows/server.yml`) на PocketBase **0.43.1**, той же версии, что на боевом сервере. Бинарник берётся из
+образа Docker `ghcr.io/muchobien/pocketbase` и сверяется с контрольной суммой файла с боевого сервера: не совпала — тест
+останавливается.
+
+**Обновляя PocketBase на сервере**, поменяйте в `server.yml` версию (`PB_VERSION`), образ (`PB_IMAGE`) и сумму
+(`PB_SHA256`, команда `sudo sha256sum /opt/zakup/server/pocketbase`). Версии ведут себя по-разному: правило, которое
+работало на 0.40.6, на 0.43.1 скрыло магазин от доставщика.
 
 ## Приложение (Flutter 3.50.1)
 
@@ -46,7 +53,7 @@ cd mobile
 flutter pub get
 flutter run                 # телефон или эмулятор
 flutter analyze --no-fatal-infos
-flutter test                # форматы, даты, перевод
+flutter test                # форматы, даты, перевод, хранение фото
 bash tool/build_web.sh      # веб-версия в server/pb_public/mobile
 ```
 
@@ -69,8 +76,9 @@ bash tool/build_web.sh      # веб-версия в server/pb_public/mobile
 
 `.github/workflows/mobile.yml` запускается при изменениях в `mobile/` и вручную. Делает `flutter analyze`,
 `flutter test`, APK и IPA без подписи Apple и выкладывает их в Releases: `mobile-latest` из `main`, `mobile-test` из других
-веток. Если сборка iPhone упала, APK всё равно выкладывается. Сервер проверяет отдельный `.github/workflows/server.yml`
-(smoke-тест, см. выше).
+веток. Если сборка iPhone упала, APK всё равно выкладывается. APK два: `zakup-kg.apk` для современных телефонов (arm64,
+около 30 МБ) и `zakup-kg-old.apk` для старых 32-битных (armeabi-v7a, около 27 МБ). Сервер проверяет отдельный
+`.github/workflows/server.yml` (smoke-тест, см. выше).
 
 Настройки сборки в GitHub (Settings → Secrets and variables → Actions):
 

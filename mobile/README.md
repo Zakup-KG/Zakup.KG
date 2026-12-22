@@ -94,5 +94,5 @@ Flutter 3.50.1. Материальные виджеты подключены п�
 - `lib/screens/` — `auth.dart` (вход и регистрация), `home.dart` (меню по роли), `shop.dart`, `supplier.dart`,
   `courier.dart`, `common.dart` (профиль, уведомления, долги, накладные, поддержка, настройки).
 
-Android: в манифесте разрешена связь по http (`usesCleartextTraffic`), потому что сервер в локальной сети без https.
-iPhone: то же в `Info.plist` (`NSAppTransportSecurity`). Для магазина приложений перед выпуском нужен сервер с https.
+Android: http разрешён только в сборках для разработки (`src/debug` и `src/profile`), в выпуске — только https.
+iPhone: http разрешён только к адресам локальной сети (`NSAllowsLocalNetworking` в `Info.plist`).
