@@ -1,6 +1,6 @@
 // Каталог: товары всех поставщиков, проверка фото, скрытие товара от магазинов.
 import {
-  pb, $, esc, tag, muted, count, and, f, act, rerender, debounce, fmtMoney, fmtDate,
+  pb, $, esc, tag, muted, count, and, or, byCompany, f, act, rerender, debounce, fmtMoney, fmtDate,
   tabs, searchBox, moreRow, emptyRow, drawer, drawerLoading, drawerWants, reasonModal, confirmModal, errText
 } from '../core.js';
 import { openCompany } from './companies.js';
@@ -17,7 +17,7 @@ const VOL = { ml: 'мл', l: 'л', g: 'г', kg: 'кг', pcs: 'шт' };
 const st = { tab: 'all', q: '', limit: 50 };
 
 async function load() {
-  const search = st.q ? f('name ~ {:q} || barcode ~ {:q} || supplier.name ~ {:q} || category.name ~ {:q}', { q: st.q }) : '';
+  const search = st.q ? or(f('name ~ {:q} || barcode ~ {:q} || category.name ~ {:q}', { q: st.q }), await byCompany(st.q, 'supplier')) : '';
   const cur = FILTERS.find(x => x[0] === st.tab)[2];
   const [counts, list] = await Promise.all([
     Promise.all(FILTERS.map(x => count('products', and(x[2], search)))),

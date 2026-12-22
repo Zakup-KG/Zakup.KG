@@ -24,6 +24,9 @@ env:
   PB_VERSION: '0.43.1'
   PB_IMAGE: 'ghcr.io/muchobien/pocketbase:0.43.1'
   PB_SHA256: '5e8f374ac9128c6f48db7ab47401817a7689589e16fcce4eaa1eac897be3e509'
+  # Проверка push: ключ — временный файл, его создаёт сам тест; вместо Google — сервер внутри теста
+  ZAKUP_FIREBASE_KEY: '/tmp/zakup-firebase-test.json'
+  ZAKUP_FCM_URL: 'http://127.0.0.1:8099'
 
 jobs:
   smoke:

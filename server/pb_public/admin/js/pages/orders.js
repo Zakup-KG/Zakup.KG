@@ -1,6 +1,6 @@
 // Заказы: все заказы приложения, долги, отмена заказа командой Zakup.KG.
 import {
-  pb, $, esc, tag, muted, count, and, f, act, rerender, takeTab, debounce, fmtAgo, fmtDate, fmtDateTime, fmtMoney, fmtPhone, toDate, waitText,
+  pb, $, esc, tag, muted, count, and, or, byCompany, f, act, rerender, takeTab, debounce, fmtAgo, fmtDate, fmtDateTime, fmtMoney, fmtPhone, toDate, waitText,
   tabs, searchBox, moreRow, emptyRow, drawer, drawerLoading, drawerWants, reasonModal, orderTag, payTag, orderNo, errText
 } from '../core.js';
 import { openCompany } from './companies.js';
@@ -17,15 +17,15 @@ const FILTERS = [
 ];
 const st = { tab: 'all', q: '', limit: 50 };
 
-function searchFilter() {
+async function searchFilter() {
   if (!st.q) return '';
   const n = st.q.replace(/^№\s*/, '');
   if (/^\d+$/.test(n)) return f('number = {:n}', { n: +n });
-  return f('shop.name ~ {:q} || supplier.name ~ {:q} || courier_name ~ {:q}', { q: st.q });
+  return or(f('courier_name ~ {:q}', { q: st.q }), await byCompany(st.q, 'shop', 'supplier'));
 }
 
 async function load() {
-  const search = searchFilter();
+  const search = await searchFilter();
   const cur = FILTERS.find(x => x[0] === st.tab)[2]();
   const [counts, list] = await Promise.all([
     Promise.all(FILTERS.map(x => count('orders', and(x[2](), search)))),

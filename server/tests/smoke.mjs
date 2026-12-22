@@ -112,6 +112,76 @@ ok(newPass.status === 200, "поставщик меняет пароль дос�
 const courierToken = await login("users", courierPhone, "newpass123");
 ok(!!courierToken, "доставщик входит с новым паролем");
 
+console.log("Кто что видит: товары и компании");
+{
+  const rival = await register("supplier", "31", "Конкурент");
+  const waitSup = await register("supplier", "32", "Поставщик ждёт");
+  await update("companies", rival.company.id, { status: "active" }, admin);
+  const rivalCourier = await create("users", { phone: phone("33"), name: "Чужой курьер", role: "courier", password: "pass12345", passwordConfirm: "pass12345" }, rival.token);
+  const rivalCourierT = await login("users", phone("33"), "pass12345");
+  const juice = await create("products", { supplier: rival.company.id, category: cats.data.items[0].id, name: "Сок конкурента", pack_type: "piece", price: 70, in_stock: true }, rival.token);
+  ok(rivalCourier.status === 200 && juice.status === 200, "второй поставщик работает", juice.data);
+  const lonePhone = phone("34");
+  await create("users", { phone: lonePhone, name: "Без компании", role: "shop", password: "pass12345", passwordConfirm: "pass12345" });
+  const lone = await login("users", lonePhone, "pass12345");
+  const others = [["неодобренный магазин", selfActive.token, []], ["неодобренный поставщик", waitSup.token, []], ["аккаунт без компании", lone, []],
+    ["гость", undefined, []], ["второй поставщик", rival.token, [juice.data.id]], ["доставщик второго", rivalCourierT, [juice.data.id]]];
+  for (const [who, t, own] of others) {
+    const seen = (await list("products", t)).data.items || [];
+    ok(seen.every((p) => own.includes(p.id)) && seen.length === own.length, who + " не видит чужие товары списком", seen.map((p) => p.name));
+    ok((await view("products", kefir.data.id, t)).status === 404, who + " не открывает чужой товар по id");
+  }
+  ok((await list("products", sup.token)).data.items.every((p) => p.supplier === sup.company.id), "поставщик видит только свои товары");
+  ok((await view("products", juice.data.id, courierToken)).status === 404, "доставщик не открывает товар чужого поставщика");
+  const feed = (await list("products", shop.token)).data.items.map((p) => p.name);
+  ok(feed.includes("Кефир") && feed.includes("Сок конкурента"), "одобренный магазин видит каталог всех поставщиков", feed);
+
+  const cos = async (t) => ((await list("companies", t)).data.items || []).map((c) => c.name).sort().join();
+  ok((await cos(lone)) === "", "аккаунт без компании не видит чужие ИНН и телефоны", await cos(lone));
+  ok((await cos(selfActive.token)) === "Хитрый магазин", "неодобренный магазин видит только свою компанию", await cos(selfActive.token));
+  ok((await cos(waitSup.token)) === "Поставщик ждёт", "неодобренный поставщик видит только свою компанию", await cos(waitSup.token));
+  ok((await cos(rival.token)) === "Конкурент", "поставщик не видит других поставщиков", await cos(rival.token));
+  ok((await cos(shop.token)) === ["Дистрибьютор", "Конкурент", "Магазин Ак-Жол"].join(), "магазин видит поставщиков и не видит другие магазины", await cos(shop.token));
+  await update("products", juice.data.id, { archived: true, in_stock: false }, rival.token);
+  await update("companies", rival.company.id, { status: "blocked", block_reason: "тест" }, admin);
+}
+
+console.log("Защита аккаунта и заявок");
+{
+  ok((await update("users", shop.user.id, { phone: phone("35") }, shop.token)).status === 400, "номер для входа сам себе не сменить");
+  ok((await update("users", courier.data.id, { phone: courierPhone, name: "Азамат" }, sup.token)).status === 200, "поставщик правит своего доставщика");
+  const reset = await create("support_tickets", { kind: "password_reset", user: shop.user.id, phone: sup.phone, subject: "Сброс" }, shop.token);
+  ok(reset.data.kind === "question" && reset.data.phone === shop.phone, "вошедший не просит сброс пароля на чужой номер", reset.data);
+  await update("support_tickets", reset.data.id, { status: "closed" }, admin);
+  const bad = await create("profile_change_requests", { company: shop.company.id, requested_by: shop.user.id, changes: { name: { new: { a: 1 } } } }, shop.token);
+  ok(bad.status === 400, "новое название — только текст", bad.data);
+  const fake = await create("profile_change_requests", { company: selfActive.company.id, requested_by: selfActive.user.id, changes: { name: { old: "Подделка", new: "Новое" } } }, selfActive.token);
+  ok(fake.data.changes?.name?.old === "Хитрый магазин", "«было» в заявке пишет сервер", fake.data);
+  await update("profile_change_requests", fake.data.id, { status: "rejected", reject_reason: "тест" }, admin);
+  const long = await create("broadcasts", { audience: "all", text: "я".repeat(501), sent_by: adminRec.id }, admin);
+  ok(long.status === 400, "рассылка длиннее уведомления не принимается", long.data);
+  const funnel = { "Tailscale-Funnel-Request": "?1" };
+  const hit = (path, method = "GET", token) => fetch(URL_ + path, { method, headers: { ...funnel, "Content-Type": "application/json", ...(token ? { Authorization: token } : {}) },
+    body: method === "POST" ? JSON.stringify({ identity: SU_EMAIL, password: SU_PASSWORD }) : undefined }).then((r) => r.status);
+  const suCol = (await api("GET", "/api/collections/_superusers", null, su)).data.id;
+  for (const name of ["_superusers", "_SUPERUSERS", "_super%75sers", suCol]) {
+    ok((await hit(`/api/collections/${name}/auth-with-password`, "POST")) === 404, "вход разработчика из интернета закрыт: " + name);
+  }
+  ok((await hit("/_/")) === 404 && (await hit("/api/settings", "GET", su)) === 404, "панель и ключ разработчика из интернета не действуют");
+  ok((await hit("/api/collections/products/records", "GET", shop.token)) === 200, "обычные запросы из интернета работают");
+  const filt = (f, t, sort = "") => list("products", t, `&filter=${encodeURIComponent(f)}&sort=${encodeURIComponent(sort)}`).then((r) => r.status);
+  ok((await filt('supplier.orders_via_supplier.total > 1', shop.token)) === 400 && (await filt("", shop.token, "supplier.name")) === 400, "фильтр через чужие таблицы пользователям закрыт");
+  ok((await filt('name ~ "a.b \\" c.d" || barcode = "1.x"', shop.token)) === 200, "точка внутри текста поиска не мешает");
+  ok((await filt('supplier.name ~ "Дистр"', admin)) === 200, "админу фильтр по связям нужен и работает");
+  const cc = (await api("GET", "/api/zakup/catalog-counts", null, shop.token)).data, ccNo = (await api("GET", "/api/zakup/catalog-counts", null, selfActive.token)).data;
+  const seenNow = (await list("products", shop.token)).data.items.length;
+  ok(cc.total === seenNow && Object.values(cc.counts).reduce((a, b) => a + b, 0) === seenNow && ccNo.total === 0, "числа у категорий совпадают с каталогом, неодобренному — пусто", [cc, seenNow, ccNo]);
+  for (const p of ["/app/", "/admin/"]) {
+    const csp = (await fetch(URL_ + p)).headers.get("content-security-policy") || "";
+    ok(csp.includes("script-src 'self';") && !(await (await fetch(URL_ + p)).text()).match(/<script>/), "страница " + p + " выполняет только свои скрипты", csp);
+  }
+}
+
 console.log("Заказ");
 // Клиент заранее придумывает id заказа (15 символов a-z0-9), чтобы заказ и строки ушли одним запросом.
 const orderId = ("o" + run + Math.random().toString(36).slice(2) + "000000000000000").slice(0, 15);
@@ -136,6 +206,8 @@ let order = (await api("GET", `/api/collections/orders/records/${orderId}`, null
 ok(order.status === "new", "статус ставит сервер");
 ok(order.total === 960 * 2 + 85 * 10, "сумма считается по ценам из базы, а не из приложения", order.total);
 ok(order.number > 0, "номер заказа поставлен сервером", order.number);
+const huge = await create("order_items", { order: orderId, product: kefir.data.id, qty: 100001 }, shop.token);
+ok(huge.status >= 400, "больше 100 000 единиц в строке не заказать");
 const goneItem = await create("order_items", { order: orderId, product: gone.data.id, qty: 1 }, shop.token);
 ok(goneItem.status >= 400, "товар не в наличии заказать нельзя");
 
@@ -198,6 +270,7 @@ ok(daily.data.items.length === 1 && daily.data.items[0].orders_count === 1, "о�
 const shopDaily = await list("daily_sales", shop.token);
 ok(shopDaily.data.items.length === 0, "магазин не видит отчёт поставщика");
 await update("orders", orderId, { paid: true }, sup.token);
+ok((await update("orders", orderId, { paid: false }, sup.token)).status === 400, "погашенный долг поставщик не возвращает");
 const debts2 = await list("debts", shop.token);
 ok(debts2.data.items.length === 0, "после оплаты долга нет");
 
@@ -371,6 +444,100 @@ const site = await page("/app/");
 ok(site.status === 200 && /<html/i.test(site.text) && site.enc === "gzip", "сайт /app/ сжат и читается", site.enc);
 const apiPage = await page("/api/health");
 ok(apiPage.status === 200 && JSON.parse(apiPage.text).code === 200, "ответ API сжат и читается");
+
+// Push: вместо Google — свой маленький сервер, который проверяет подпись и запоминает сообщения.
+// Нужны переменные у сервера и у теста: ZAKUP_FIREBASE_KEY (путь к файлу, тест создаст его сам) и у сервера
+// ZAKUP_FCM_URL=http://127.0.0.1:8099. Без них раздел пропускается.
+if (process.env.ZAKUP_FIREBASE_KEY) {
+  console.log("Push-уведомления");
+  const { createServer } = await import("node:http");
+  const { generateKeyPairSync, createVerify } = await import("node:crypto");
+  const { writeFileSync, rmSync } = await import("node:fs");
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
+  const got = [];
+  let tokens = 0, signed = false, answer = () => [200, { name: "ok" }];
+  const google = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      let out = [404, {}];
+      if (req.url === "/token") {
+        tokens++;
+        const jwt = new URLSearchParams(raw).get("assertion").split(".");
+        const claims = JSON.parse(Buffer.from(jwt[1], "base64url"));
+        signed = createVerify("RSA-SHA256").update(jwt[0] + "." + jwt[1]).verify(publicKey, jwt[2], "base64url") &&
+          claims.iss === "push@test" && claims.scope.endsWith("/firebase.messaging");
+        out = [200, { access_token: "t-" + tokens, expires_in: 3600 }];
+      } else if (req.url === "/v1/projects/zakup-test/messages:send" && req.headers.authorization === "Bearer t-" + tokens) {
+        const m = JSON.parse(raw).message;
+        out = answer(m);
+        if (out[0] === 200) got.push(m);
+      }
+      setTimeout(() => { res.writeHead(out[0], { "Content-Type": "application/json" }); res.end(JSON.stringify(out[1])); }, 300);
+    });
+  });
+  await new Promise((r) => google.listen(8099, "127.0.0.1", r));
+  const until = async (f, ms = 5000) => { for (let t = 0; t < ms; t += 50) { if (await f()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
+  const reg = (fid, token) => api("POST", "/api/zakup/push/register", { fid, platform: "android" }, token);
+  const supT = await login("users", sup.phone, "pass12345");
+  const shopT = shopToken2;
+
+  const off = await reg("fid-supplier-0001", supT);
+  ok(off.status === 200 && off.data.enabled === false, "без ключа Firebase сервер отвечает: push выключены", off);
+  writeFileSync(process.env.ZAKUP_FIREBASE_KEY, JSON.stringify({ project_id: "zakup-test", client_email: "push@test", private_key: privateKey, token_uri: "http://127.0.0.1:8099/token" }));
+  const on = await reg("fid-supplier-0001", supT);
+  ok(on.status === 200 && on.data.enabled === true, "с ключом push включены", on);
+  ok((await reg("fid-supplier-0002")).status === 401, "без входа телефон не зарегистрировать");
+  ok((await reg("плохой", supT)).status === 400, "неверный номер установки отклонён");
+  await reg("fid-shop-000001", shopT);
+  ok((await list("push_devices", supT)).status === 403, "список телефонов пользователям закрыт");
+  ok((await api("POST", "/api/zakup/push/flush", {})).status === 404, "отправку снаружи не запустить");
+
+  const cast = (text) => create("broadcasts", { audience: "all", text, sent_by: adminRec.id }, admin);
+  const t0 = Date.now();
+  ok((await cast("Проверка push 1")).status === 200, "рассылка отправлена");
+  const took = Date.now() - t0;
+  const forText = (t) => got.filter((m) => m.notification.body === t).map((m) => m.fid).sort();
+  await until(() => forText("Проверка push 1").length === 2);
+  ok(forText("Проверка push 1").join() === "fid-shop-000001,fid-supplier-0001", "push пришёл поставщику и магазину, по одному", got);
+  ok(took < 300, "запрос не ждёт ответа Google", took);
+  ok(signed && tokens === 1, "пропуск Google подписан верно и берётся один раз", tokens);
+  ok(got[0]?.android.priority === "HIGH" && got[0]?.android.notification.channel_id === "zakup_main", "push срочный, канал приложения");
+
+  const tk = await create("support_tickets", { kind: "question", user: shop.user.id, subject: "Вопрос про push" }, shopT);
+  await create("ticket_messages", { ticket: tk.data.id, admin: adminRec.id, text: "Ответ push" }, admin);
+  await until(() => forText("Новый ответ поддержки: Ответ push").length > 0);
+  ok(forText("Новый ответ поддержки: Ответ push").join() === "fid-shop-000001", "ответ поддержки приходит только автору");
+
+  await reg("fid-shop-000001", supT);
+  await cast("Проверка push 2");
+  await until(() => forText("Проверка push 2").length === 2);
+  const devs = await list("push_devices", su);
+  ok(devs.data.items.length === 2 && devs.data.items.every((d) => d.user === sup.user.id), "телефон после смены аккаунта привязан к новому", devs.data);
+
+  answer = (m) => (m.fid === "fid-shop-000001" ? [404, { error: { status: "NOT_FOUND", details: [{ errorCode: "UNREGISTERED" }] } }] : [200, {}]);
+  await cast("Проверка push 3");
+  ok(await until(async () => (await list("push_devices", su)).data.items.length === 1), "телефон без приложения убран из списка");
+  answer = () => [503, {}];
+  await cast("Проверка push 4");
+  ok(await until(async () => (await list("push_queue", su)).data.items.some((q) => q.text === "Проверка push 4" && q.attempts === 1 && q.device)), "при сбое Google push остаётся в очереди на повтор");
+  answer = () => [200, {}];
+  await cast("Проверка push 5");
+  await until(() => forText("Проверка push 4").length === 1);
+  ok(forText("Проверка push 4").length === 1, "после сбоя push дошёл");
+
+  await api("POST", "/api/zakup/push/unregister", { fid: "fid-supplier-0001" }, shopT);
+  ok((await list("push_devices", su)).data.items.length === 1, "чужой телефон не отключить");
+  await api("POST", "/api/zakup/push/unregister", { fid: "fid-supplier-0001" }, supT);
+  ok((await list("push_devices", su)).data.items.length === 0, "после выхода телефон отключён");
+  await reg("fid-supplier-0001", supT);
+  await api("POST", `/api/zakup/users/${sup.user.id}/logout`, null, admin);
+  ok((await list("push_devices", su)).data.items.length === 0, "после завершения сеансов телефон отключён");
+  rmSync(process.env.ZAKUP_FIREBASE_KEY);
+  google.close();
+} else {
+  console.log("Push-уведомления: пропущено (нет ZAKUP_FIREBASE_KEY)");
+}
 
 console.log(`\nИтого: ${passed} ok, ${failed} fail`);
 process.exit(failed ? 1 : 0);

@@ -62,6 +62,8 @@ function cardClick(e) {
 let feedList = [], feedTotal = 0, catList = [], catTotal = 0;
 function redrawCards() { if (nav.cur === 'm-feed') drawFeed(); if (nav.cur === 'm-catalog') drawCatalog(); }
 const searchFilter = q => pb.filter('(name ~ {:q} || barcode ~ {:q})', { q });
+// Пусто: товаров правда нет или каталог ещё закрыт, потому что компания на проверке
+const noGoods = () => (working() ? emptyBox('i-search', 'Ничего не найдено') : emptyBox('i-lock', 'Каталог откроется, когда Zakup.KG проверит вашу компанию'));
 const VISIBLE = 'in_stock = true && hidden = false && archived = false';
 
 // ---------- Лента ----------
@@ -84,7 +86,7 @@ async function renderFeed(keep) {
 }
 function drawFeed() {
   const box = $('#f-list'); box.className = 'plist' + (view.feed === 'grid' ? ' grid' : '');
-  box.innerHTML = feedList.length ? feedList.map(p => shopCard(p, view.feed === 'grid')).join('') + moreBtn(feedList.length, feedTotal) : emptyBox('i-search', 'Ничего не найдено');
+  box.innerHTML = feedList.length ? feedList.map(p => shopCard(p, view.feed === 'grid')).join('') + moreBtn(feedList.length, feedTotal) : noGoods();
 }
 R.tab_feed = () => renderFeed();
 R.view_feed = drawFeed;
@@ -103,7 +105,7 @@ async function renderCatalog(keep) {
   try {
     const [r] = await Promise.all([
       pb.collection('products').getList(1, catPage * 40, { filter: f.join(' && '), sort: 'name,price', expand: 'supplier' }),
-      keep ? null : Promise.all([''].concat(S.cats.map(c => c.id)).map(id => pb.collection('products').getList(1, 1, { filter: VISIBLE + (id ? ' && ' + pb.filter('category = {:c}', { c: id }) : ''), fields: 'id' }).then(x => { catCounts[id] = x.totalItems; })))
+      keep ? null : pb.send('/api/zakup/catalog-counts', {}).then(x => { catCounts = { '': x.total }; S.cats.forEach(c => { catCounts[c.id] = x.counts[c.id] || 0; }); }).catch(() => {})
     ]);
     catList = r.items; catTotal = r.totalItems; remember(catList);
     drawCatalog();
@@ -112,7 +114,7 @@ async function renderCatalog(keep) {
 function drawCatalog() {
   $('#c-cats').innerHTML = [{ id: '', name: 'Все' }].concat(S.cats).map(c => '<button type="button" class="chip' + (c.id === cat ? ' on' : '') + '" data-cat="' + c.id + '">' + esc(c.name) + (catCounts[c.id] != null ? '<span class="cnt">' + catCounts[c.id] + '</span>' : '') + '</button>').join('');
   const box = $('#c-list'); box.className = 'plist' + (view.catalog === 'grid' ? ' grid' : '');
-  box.innerHTML = catList.length ? catList.map(p => shopCard(p, view.catalog === 'grid')).join('') + moreBtn(catList.length, catTotal) : emptyBox('i-search', 'Ничего не найдено');
+  box.innerHTML = catList.length ? catList.map(p => shopCard(p, view.catalog === 'grid')).join('') + moreBtn(catList.length, catTotal) : noGoods();
 }
 R.tab_catalog = () => renderCatalog();
 R.view_catalog = drawCatalog;

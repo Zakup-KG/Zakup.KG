@@ -28,8 +28,9 @@
 
 **Безопасность:** ограничение частоты запросов (10 попыток входа в минуту с адреса; адрес клиента — из X-Forwarded-For
 от прокси, запросы с самого сервера не ограничиваются) — `pb_migrations/1765000000_rate_limits.js`; панель `/_/`
-закрыта для запросов из интернета через Tailscale Funnel — `pb_hooks/security.pb.js`; кто какие компании видит —
-`pb_migrations/1765000001_companies_privacy.js`.
+закрыта для запросов из интернета через Tailscale Funnel — `pb_hooks/security.pb.js`; кто какие товары и компании видит —
+`pb_migrations/1765300000_access_audit.js`. Каталог видят только магазины с одобренной компанией. Фильтр и сортировка через
+связанные поля (`supplier.name`) доступны только админам. Числа товаров по категориям — `GET /api/zakup/catalog-counts`.
 
 Первого админа Zakup.KG создаёт разработчик в панели PocketBase: коллекция `admins`, поля phone, name, active = да, пароль.
 Дальше админы добавляют друг друга сами. Телефон записывается полностью, без пробелов: `+996500991620`.
@@ -186,6 +187,11 @@
 
 **Забыли пароль.** Создать запись в `support_tickets` без входа: kind = password_reset, phone. Админ ставит новый пароль
 в аккаунте.
+
+**Push на телефон.** Каждая запись `notifications` и ответ поддержки уходят ещё и push-уведомлением через Firebase
+(`pb_hooks/push.pb.js`, `pb_hooks/lib/push.js`). Приложение после входа вызывает `POST /api/zakup/push/register` с
+`{fid, platform}`, при выходе — `POST /api/zakup/push/unregister` с `{fid}`. Без ключа Firebase на сервере push выключены.
+Настройка — `deploy/README.md`, раздел «Push-уведомления».
 
 ## Проверка
 

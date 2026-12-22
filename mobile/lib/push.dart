@@ -1,12 +1,18 @@
 // Уведомления на телефоне (в шторке) и в браузере.
 //
-// Без Firebase: приложение само проверяет сервер Zakup.KG и показывает новые уведомления системным push.
-// - Приложение открыто или свёрнуто: уведомление приходит сразу (живое соединение с сервером).
-// - Приложение закрыто (Android): телефон сам проверяет сервер примерно раз в 15 минут.
+// Android с сервисами Google: push шлёт сервер через Firebase — приходит сразу, даже если приложение закрыто.
+// Push показывает сам Android, поэтому приложение их не дублирует (fcmOn).
+//
+// Без Firebase (не настроен в сборке или на сервере, телефон без сервисов Google, iPhone, браузер) — как раньше:
+// - приложение открыто или свёрнуто: уведомление приходит сразу (живое соединение с сервером);
+// - приложение закрыто (Android): телефон сам проверяет сервер примерно раз в 15 минут.
 // Показываем только то, что лежит в колокольчике: новые заказы, принятие, отказ, доставка, оплата, рассылки,
 // а также ответы поддержки.
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -23,6 +29,8 @@ const _channel = AndroidNotificationDetails(
 );
 const _details = NotificationDetails(android: _channel, iOS: DarwinNotificationDetails(), web: WebNotificationDetails());
 const _bgTask = 'zakup-check-notifications';
+const _fcmKey = 'zk-fcm'; // push на этот телефон шлёт сервер
+const _fidKey = 'zk-fid'; // номер установки Firebase, под которым телефон известен серверу
 const _lastKey = 'zk-push-last'; // время последнего показанного уведомления (как на сервере)
 
 final _plugin = FlutterLocalNotificationsPlugin();
@@ -45,6 +53,10 @@ Future<void> _init() async {
       ),
     );
     _ready = true;
+    // Канал создаём заранее: push от сервера показывает сам Android, и канал к этому времени должен быть
+    await _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(
+          const AndroidNotificationChannel('zakup_main', 'Заказы и сообщения', description: 'Новые заказы, их статус, оплата и ответы поддержки', importance: Importance.high),
+        );
   } catch (_) {/* браузер без уведомлений или старый телефон */}
 }
 
@@ -82,8 +94,78 @@ Future<void> enablePush() async {
   } catch (_) {}
 }
 
-/// Выход из аккаунта: фоновая проверка больше не нужна.
-Future<void> disablePush() async {
+// ---------- Firebase ----------
+bool _fcmStarted = false;
+Future<void>? _leaving; // отключение прошлого аккаунта: новый вход ждёт его конца
+Future<bool> Function(String fid)? _sendFid; // сказать серверу «шлите push на этот телефон»; true — сервер их шлёт
+
+/// Нажали на push: открыть заказ (ставит main.dart).
+void Function(String orderId)? onPushTap;
+
+/// Push на этот телефон шлёт сервер — своих уведомлений не показываем, иначе каждое придёт дважды.
+bool fcmOn(SharedPreferences prefs) => prefs.getBool(_fcmKey) == true;
+
+/// После входа: подключить push через Firebase. [send] передаёт номер установки серверу.
+/// Не вышло (нет настроек Firebase, сервисов Google или связи) — остаётся проверка раз в 15 минут.
+Future<void> enableFcm(SharedPreferences prefs, Future<bool> Function(String fid) send) async {
+  if (!_android) return;
+  await _leaving;
+  _sendFid = send;
+  try {
+    await Firebase.initializeApp(); // настройки Firebase вшиты в APK (android/app/build.gradle.kts)
+  } catch (_) {
+    await prefs.setBool(_fcmKey, false); // сборка без Firebase
+    return;
+  }
+  try {
+    final m = FirebaseMessaging.instance;
+    if (!_fcmStarted) {
+      _fcmStarted = true;
+      m.onRegistered.listen((fid) => _onFid(prefs, fid));
+      void tap(RemoteMessage? msg) {
+        final order = '${msg?.data['order'] ?? ''}';
+        if (order.isNotEmpty) onPushTap?.call(order);
+      }
+
+      FirebaseMessaging.onMessageOpenedApp.listen(tap);
+      unawaited(m.getInitialMessage().then(tap, onError: (_) {}));
+    }
+    // Номер уже известен — сообщаем сразу: после смены пароля сервер забывает телефон, а Firebase номер не меняет
+    if (savedFid(prefs).isNotEmpty) await _onFid(prefs, savedFid(prefs));
+    await m.register(); // ответ придёт в onRegistered
+  } catch (_) {/* нет сервисов Google или связи: если push уже работали, они продолжат приходить */}
+}
+
+Future<void> _onFid(SharedPreferences prefs, String fid) async {
+  final send = _sendFid;
+  if (send == null) return; // уже вышли из аккаунта
+  try {
+    await prefs.setString(_fidKey, fid);
+    final on = await send(fid);
+    if (_sendFid != send) return;
+    await prefs.setBool(_fcmKey, on);
+    if (on) await Workmanager().cancelByUniqueName(_bgTask);
+  } catch (_) {/* нет связи: повторим при следующем запуске, до этого всё как было */}
+}
+
+Future<void> _unregisterFcm() async {
+  try {
+    await Firebase.initializeApp();
+    await FirebaseMessaging.instance.unregister().timeout(const Duration(seconds: 10));
+  } catch (_) {}
+}
+
+/// Номер установки, который знает сервер (для отключения при выходе).
+String savedFid(SharedPreferences prefs) => prefs.getString(_fidKey) ?? '';
+
+/// Выход из аккаунта: push и фоновая проверка больше не нужны.
+Future<void> disablePush(SharedPreferences prefs) async {
+  _sendFid = null;
+  final had = savedFid(prefs).isNotEmpty;
+  await prefs.remove(_fcmKey);
+  await prefs.remove(_fidKey);
+  // Даже если сервер не узнал о выходе (нет связи), на этот телефон push больше не придут
+  if (_android && (had || _fcmStarted)) _leaving = _unregisterFcm();
   if (_android) {
     try {
       await Workmanager().cancelByUniqueName(_bgTask);
@@ -106,7 +188,7 @@ Future<bool> pushNotification(SharedPreferences prefs, Map<String, dynamic> n, {
   final last = prefs.getString(_lastKey) ?? '';
   if (created.isNotEmpty && created.compareTo(last) <= 0) return false;
   if (created.isNotEmpty) await prefs.setString(_lastKey, created);
-  if (front) return false;
+  if (front || fcmOn(prefs)) return false;
   await _show('${n['id']}'.hashCode, 'Zakup.KG', '${n['text'] ?? ''}');
   return true;
 }

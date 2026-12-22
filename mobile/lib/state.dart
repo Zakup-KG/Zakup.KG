@@ -57,7 +57,9 @@ class AppState extends ChangeNotifier {
       pb.collection('reject_reasons').getFullList(filter: 'active = true', sort: 'sort_order,text'),
       pb.collection('settings').getFullList(),
     ]);
+    final was = co?['status'];
     co = (res[0] as RecordModel).toJson();
+    if (was != null && was != co!['status']) companyTick.value++;
     cats = (res[1] as List<RecordModel>).map((r) => r.toJson()).toList();
     reasons = (res[2] as List<RecordModel>).map((r) => r.toJson()).toList();
     flags = {for (final f in res[3] as List<RecordModel>) '${f.data['key']}': f.data['enabled'] == true};
@@ -103,8 +105,16 @@ class AppState extends ChangeNotifier {
         await markPushSeen(prefs, r.items.isEmpty ? DateTime.now().toUtc().toIso8601String().replaceFirst('T', ' ') : '${r.items.first.data['created']}');
       }
       await enablePush();
+      await connectFcm();
     } catch (_) {}
   }
+
+  /// Сказать серверу, что push этого аккаунта слать на этот телефон. Вызывается после каждого входа
+  /// и после смены пароля: сервер при ней забывает все телефоны аккаунта.
+  Future<void> connectFcm() => enableFcm(prefs, (fid) async {
+        final r = await pb.send<Map<String, dynamic>>('/api/zakup/push/register', method: 'POST', body: {'fid': fid, 'platform': 'android'});
+        return r['enabled'] == true;
+      });
 
   /// Проверить новые уведомления (на случай, если живое соединение прервалось) и показать их push.
   Future<void> checkPush() async {
@@ -127,7 +137,11 @@ class AppState extends ChangeNotifier {
     prefs.remove('zk-boot');
     clearImageCache();
     stopLive();
-    disablePush();
+    final fid = savedFid(prefs), token = pb.authStore.token;
+    if (fid.isNotEmpty && token.isNotEmpty) {
+      pb.send<dynamic>('/api/zakup/push/unregister', method: 'POST', body: {'fid': fid}, headers: {'Authorization': token}).ignore();
+    }
+    disablePush(prefs);
     pb.authStore.clear();
     me = null;
     co = null;
@@ -213,6 +227,7 @@ class AppState extends ChangeNotifier {
   // Экран подписывается на tick и перечитывает данные, когда что-то изменилось на сервере.
   final ValueNotifier<int> ordersTick = ValueNotifier(0);
   final ValueNotifier<int> notifTick = ValueNotifier(0);
+  final ValueNotifier<int> companyTick = ValueNotifier(0); // компанию проверили или заблокировали: каталог открылся или закрылся
   final ValueNotifier<int> supportTick = ValueNotifier(0);
   final StreamController<String> toasts = StreamController.broadcast();
   final List<UnsubscribeFunc> _live = [];
@@ -235,7 +250,7 @@ class AppState extends ChangeNotifier {
           if (e.action == 'create' && fromSupport(r)) {
             if (appInFront) {
               toasts.add(tr('Новый ответ поддержки'));
-            } else {
+            } else if (!fcmOn(prefs)) {
               pushSupport('${tr('Новый ответ поддержки')}: ${r['text'] ?? ''}');
             }
           }
@@ -243,6 +258,7 @@ class AppState extends ChangeNotifier {
           if (co != null && r['id'] == co!['id']) {
             final was = co!['status'];
             co = r;
+            if (was != co!['status']) companyTick.value++;
             if (was != co!['status'] && co!['status'] == 'active') toasts.add(tr('Компания проверена, можно работать'));
             notifyListeners();
           }

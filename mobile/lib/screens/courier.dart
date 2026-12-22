@@ -34,7 +34,7 @@ class _CourierOrdersState extends State<CourierOrders> {
           const BellButton(),
         ]),
         body: Column(children: [
-          pendingBanner(context, 'courier', app.co),
+          ListenableBuilder(listenable: app, builder: (context, _) => pendingBanner(context, 'courier', app.co)),
           Expanded(child: Loader<(List<int>, List<J>)>(
             cache: 'courier-orders',
             keyValue: _k,
