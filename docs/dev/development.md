@@ -85,6 +85,7 @@ bash tool/build_web.sh      # веб-версия в server/pb_public/mobile
 | Имя | Вид | Что это |
 |---|---|---|
 | `ZAKUP_SERVER` | переменная | Адрес боевого сервера; встраивается в выпуск (`--dart-define`), на экране не показывается |
+| `GOOGLE_SERVICES_JSON` | секрет | Содержимое `google-services.json` из Firebase; без него приложение собирается без push |
 | `ANDROID_KEYSTORE_BASE64` | секрет | Ключ подписи Android в base64 |
 | `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | секреты | Пароль хранилища, имя ключа, пароль ключа |
 
@@ -108,7 +109,8 @@ down)`. Правило доступа меняйте заменой строки
 3. Приложение (`mobile/lib`) и сайт (`pb_public/app/js`) — оба.
 4. Кыргызский перевод новых фраз.
 5. Админка, если сотрудникам нужно это видеть; описание действия в `describeAdminAction`.
-6. README и документация в `docs/`.
+6. README и документация в `docs/`. Новые данные о пользователе, внешний сервис или другой доступ к данным — ещё и
+   [Политика](../legal/privacy-policy.md): таблица «что где поправить» — в `docs/legal/README.md`.
 7. Пересобрать веб-версию приложения (`tool/build_web.sh`).
 
 **Ветки.** Работа идёт в ветках `claude/…` и вливается в `main` через pull request.
