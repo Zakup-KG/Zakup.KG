@@ -1,7 +1,7 @@
 // Поставщик: заказы, товары, доставщики, отчёт.
 import {
   pb, S, R, $, $$, esc, fmt, toast, sheet, closeSheet, go, push, back, nav, renderNav, openTab, errText, act, confirmSheet, working,
-  items, orderNo, dm, dmy, hm, ago, dLong, todayISO, addDays, dateValue, isoOf, dayDiff, dayWord, shopOf, pillOf, rejectText, ORDER_EXPAND,
+  items, takenItems, orderNo, dm, dmy, hm, ago, dLong, todayISO, addDays, dateValue, isoOf, dayDiff, dayWord, shopOf, pillOf, rejectText, ORDER_EXPAND,
   TYPE, VOL_U, volText, nameVol, prodPhoto, photoURL, zimg, emptyBox, loadingBox, errorBox, moreBtn, view, plural, posWord,
   fmtPhone, ph9, phoneMask, fullPhone, initials, shortName, callBtns, loadScript, catName
 } from './core.js';
@@ -620,7 +620,7 @@ async function rpData() {
   const done = orders.filter(o => o.status === 'delivered'), rej = orders.filter(o => o.status === 'rejected').length, work = orders.filter(o => o.status === 'in_work').length;
   const sum = done.reduce((a, o) => a + (+o.total || 0), 0), prods = {}, shops = {};
   done.forEach(o => {
-    items(o).forEach(l => { const k = l.name + (l.volume_text ? ', ' + l.volume_text : ''), p = prods[k] = prods[k] || { q: 0, s: 0, u: l.unit }; p.q += +l.qty; p.s += l.price * l.qty; });
+    takenItems(o).forEach(l => { const k = l.name + (l.volume_text ? ', ' + l.volume_text : ''), p = prods[k] = prods[k] || { q: 0, s: 0, u: l.unit }; p.q += +l.qty; p.s += l.price * l.qty; });
     const s = shopOf(o), sh = shops[s.id] = shops[s.id] || { name: s.name || '—', n: 0, s: 0 }; sh.n++; sh.s += +o.total || 0;
   });
   return rpCache = { done, sum, rej, work, avg: done.length ? Math.round(sum / done.length) : 0, debt: debts.reduce((a, o) => a + (+o.total || 0), 0),
@@ -645,7 +645,7 @@ $('#rp-xls').addEventListener('click', async () => {
     await loadScript('vendor/xlsx.full.min.js');
     const r = rpCache || await rpData(), X = window.XLSX, wb = X.utils.book_new();
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Показатель', 'Значение'], ['Период', RP.find(p => p[0] === rpPer)[1]], ['Выручка, с', r.sum], ['Доставлено заказов', r.done.length], ['Средний чек, с', r.avg], ['В работе', r.work], ['Долг магазинов, с', r.debt], ['Отказов', r.rej]]), 'Итоги');
-    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['№', 'Магазин', 'Доставлен', 'Позиций', 'Сумма, с', 'Способ оплаты', 'Оплата', 'Доставщик']].concat(r.done.map(o => [orderNo(o.number), shopOf(o).name, dmy(o.delivered_at), items(o).length, o.total, o.payment === 'defer' ? 'в отсрочку' : 'сразу', o.paid ? 'оплачен' : 'долг', o.courier_name || '']))), 'Заказы');
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['№', 'Магазин', 'Доставлен', 'Позиций', 'Сумма, с', 'Способ оплаты', 'Оплата', 'Доставщик']].concat(r.done.map(o => [orderNo(o.number), shopOf(o).name, dmy(o.delivered_at), takenItems(o).length, o.total, o.payment === 'defer' ? 'в отсрочку' : 'сразу', o.paid ? 'оплачен' : 'долг', o.courier_name || '']))), 'Заказы');
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Товар', 'Количество', 'Ед.', 'Сумма, с']].concat(r.prods.map(([k, v]) => [k, v.q, v.u, v.s]))), 'Товары');
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Магазин', 'Заказов', 'Сумма, с']].concat(r.shops.map(v => [v.name, v.n, v.s]))), 'Магазины');
     X.writeFile(wb, 'Zakup-report-' + todayISO() + '.xlsx'); toast('Отчёт скачан');

@@ -653,7 +653,7 @@ void reorder(BuildContext context, J o) {
   for (final l in items(o)) {
     final pid = '${l['product'] ?? ''}';
     if (pid.isEmpty) continue;
-    final q = numOf(l['qty']).round();
+    final q = orderedQty(l).round();
     app.addToCart(pid, q < 1 ? 1 : q, false);
   }
   toast(tr('Товары заказа в корзине. Уберите лишнее или измените количество'));

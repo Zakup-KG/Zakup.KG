@@ -1,7 +1,7 @@
 // Общие экраны для всех ролей: строки заказа и накладная, уведомления, профиль, долги, поддержка, настройки, документы.
 import {
   pb, S, R, $, $$, esc, fmt, toast, sheet, closeSheet, go, push, back, nav, renderNav, store, errText, act,
-  items, lineSum, qtyText, orderNo, toDate, isoOf, addDays, dayDiff, dm, dmy, hm, ago, shopOf, supOf, prodPhoto, zimg, emptyBox, loadingBox, errorBox,
+  items, takenItems, refusedQty, REFUSE, lineSum, qtyText, orderNo, toDate, isoOf, addDays, dayDiff, dm, dmy, hm, ago, shopOf, supOf, prodPhoto, zimg, emptyBox, loadingBox, errorBox,
   fmtPhone, ph9, phoneMask, fullPhone, initials, photoURL, loadScript, download, posWord, plural, ORDER_EXPAND
 } from './core.js';
 import { loadDocs, docHTML, DOC_KINDS } from './auth.js';
@@ -15,7 +15,8 @@ export function itemRows(o, edit, out) {
   return items(o).map(l => {
     const off = out.has(l.id), p = l.expand && l.expand.product;
     return '<div class="item' + (off ? ' out' : '') + '">' + zimg(prodPhoto(p), prodPhoto(p, '600x0'), l.name, 'sm') + '<span class="grow"><span class="bold" style="font-size:14px">' + esc(l.name) + (l.volume_text ? ', ' + esc(l.volume_text) : '') + '</span><span class="xs muted">' +
-      (off ? 'Нет в наличии' : qtyText(l) + ' × ' + fmt(l.price) + ' с') + '</span></span>' +
+      (off ? 'Нет в наличии' : qtyText(l) + ' × ' + fmt(l.price) + ' с') + '</span>' +
+      (refusedQty(l) ? '<span class="xs bold" style="color:var(--red)">Не принято ' + qtyText({ qty: refusedQty(l), unit: l.unit }) + ': ' + (REFUSE[l.refuse_reason] || 'Другое').toLowerCase() + '</span>' : '') + '</span>' +
       (edit ? '<button type="button" class="out-btn' + (off ? ' on' : '') + '" data-out="' + l.id + '" aria-pressed="' + off + '">' + (off ? 'Вернуть' : 'Нет') + '</button>' : '<span class="i-sum">' + fmt(lineSum(l)) + ' с</span>') + '</div>';
   }).join('');
 }
@@ -125,7 +126,7 @@ export function scanQR(hint) {
 // ---------- Накладная ----------
 export const hasInvoice = o => o.status === 'in_work' || o.status === 'delivered';
 export function invoiceCard(o) {
-  const s = shopOf(o), sup = supOf(o), list = items(o), sum = list.reduce((a, l) => a + lineSum(l), 0);
+  const s = shopOf(o), sup = supOf(o), list = takenItems(o), sum = list.reduce((a, l) => a + lineSum(l), 0);
   return '<div class="inv"><span class="inv-glow" aria-hidden="true"></span>' +
     '<div class="between"><span class="inv-logo">' + esc(sup.name || '') + '</span><span class="xs muted">№ ' + orderNo(o.number) + '</span></div>' +
     '<div class="between" style="align-items:flex-end"><span class="inv-party"><span class="xs muted">' + dmy(o.accepted_at || o.created) + (o.delivery_date ? ', поставка ' + dm(o.delivery_date) : '') + '</span><span class="inv-h">Товарная накладная</span></span><span class="inv-sum">' + fmt(sum) + ' <small>сом</small></span></div>' +

@@ -15,6 +15,8 @@ const FILTERS = [
   ['debt', 'Долги', () => "status = 'delivered' && paid = false"],
   ['rejected', 'Отказы', () => "status = 'rejected'"],
 ];
+// Почему магазин не принял товар при доставке (order_items.refuse_reason)
+const REFUSE = { damaged: 'брак или повреждён', expiry: 'срок годности', wrong: 'привезли не то', missing: 'не привезли', unwanted: 'магазин передумал' };
 const st = { tab: 'all', q: '', limit: 50 };
 
 function searchFilter() {
@@ -80,10 +82,11 @@ export async function openOrder(id) {
   if (o.status === 'rejected') hist.push([o.reject_reason ? 'Поставщик отклонил: ' + (o.expand?.reject_reason?.text || '') : 'Отменён Zakup.KG', [o.reject_comment, fmtDateTime(o.updated)].filter(Boolean).join(', '), 'red']);
   const head = '<h3>Заказ № ' + orderNo(o.number) + '</h3><div class="row" style="margin-top:6px">' + orderTag(o) + payTag(o).replace('<span class="muted">—</span>', '') + '</div>';
   const body = '<div class="sec"><h4>Стороны</h4><div class="kv"><span>Магазин</span><span><button class="linkbtn" data-co2="' + shop.id + '">' + esc(shop.name) + '</button></span><span>Поставщик</span><span><button class="linkbtn" data-co2="' + sup.id + '">' + esc(sup.name) + '</button></span>' +
-    '<span>Оплата</span><span>' + (o.payment === 'defer' ? 'В отсрочку на 15 дн.' : 'Сразу при получении') + '</span>' +
+    '<span>Оплата</span><span>' + (o.payment === 'defer' ? 'В отсрочку на ' + (o.defer_days || 15) + ' дн.' : 'Сразу при получении') + '</span>' +
     '<span>Желаемая дата</span><span>' + (o.wanted_date ? fmtDate(o.wanted_date) : muted('—')) + '</span><span>Поставка</span><span>' + (o.delivery_date ? fmtDate(o.delivery_date) : muted('не назначена')) + '</span>' +
     (o.courier_name ? '<span>' + (o.status === 'delivered' ? 'Доставил' : 'Доставщик') + '</span><span>' + esc(o.courier_name) + '</span>' : '') + '</div></div>' +
-    '<div class="sec"><h4>Товары</h4><div class="list">' + items.map(it => '<div><span class="grow cell2"><b>' + esc(it.name) + '</b><span>' + esc([it.volume_text, it.qty + ' ' + it.unit + ' × ' + fmtMoney(it.price) + ' с'].filter(Boolean).join(', ')) + '</span></span><span class="mono bold">' + fmtMoney(it.qty * it.price) + ' с</span></div>').join('') +
+    '<div class="sec"><h4>Товары</h4><div class="list">' + items.map(it => '<div><span class="grow cell2"><b>' + esc(it.name) + '</b><span>' + esc([it.volume_text, it.qty + ' ' + it.unit + ' × ' + fmtMoney(it.price) + ' с'].filter(Boolean).join(', ')) + '</span>' +
+      (it.ordered_qty > it.qty ? '<span style="color:var(--red)">Заказано ' + it.ordered_qty + ', не принято ' + Math.round((it.ordered_qty - it.qty) * 1000) / 1000 + ' ' + esc(it.unit) + ': ' + (REFUSE[it.refuse_reason] || 'другое') + '</span>' : '') + '</span><span class="mono bold">' + fmtMoney(it.qty * it.price) + ' с</span></div>').join('') +
     '<div><span class="grow bold">Итого</span><span class="mono bold">' + fmtMoney(o.total) + ' с</span></div></div></div>' +
     '<div class="sec"><h4>История</h4><div class="timeline">' + hist.map(([t, w, k]) => '<div class="tl"><span class="dot' + (k ? ' ' + k : '') + '"></span><div class="cell2"><b>' + esc(t) + '</b><span>' + esc(w) + '</span></div></div>').join('') +
     (o.status === 'new' ? '<div class="tl"><span class="dot grey"></span><div class="cell2"><b>Ждём ответа поставщика</b><span>' + fmtAgo(o.created) + '</span></div></div>' : '') + '</div></div>';

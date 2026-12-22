@@ -75,6 +75,48 @@ function recalcOrderTotal(app, orderId) {
   app.save(order);
 }
 
+// Почему магазин не принял товар при доставке (order_items.refuse_reason)
+const REFUSE_REASONS = {
+  damaged: "брак или повреждён", expiry: "срок годности", wrong: "привезли не то", missing: "не привезли", unwanted: "магазин передумал",
+};
+
+function qtyText(n, unit) {
+  return String(round2(n)).replace(".", ",") + " " + unit;
+}
+
+// Отказ от части товара при доставке. list: [{ item: id строки, qty: сколько принято, reason }].
+// Меняет строки и сумму заказа (order сохраняет вызывающий), возвращает текст для уведомления: «Кефир — 2 шт (брак)».
+function applyRefusal(app, order, list) {
+  const bad = (text) => { throw new BadRequestError(text); };
+  if (!Array.isArray(list) || !list.length) bad("Не указано, что магазин не принял.");
+  const items = app.findRecordsByFilter("order_items", "order = {:o}", "created", 0, 0, { o: order.id });
+  const texts = [], seen = {};
+  for (const x of list) {
+    const it = items.find((i) => x && i.id === x.item);
+    if (!it || seen[it.id]) bad("Такой строки нет в заказе.");
+    seen[it.id] = true;
+    const was = it.getFloat("qty"), qty = x.qty, unit = it.getString("unit");
+    if (typeof qty !== "number" || !(qty >= 0) || qty >= was) bad("Принятое количество должно быть меньше заказанного.");
+    if (unit !== PACK_UNIT.kg && Math.floor(qty) !== qty) bad("Количество должно быть целым.");
+    if (!Object.prototype.hasOwnProperty.call(REFUSE_REASONS, x.reason)) bad("Укажите причину, почему магазин не принял товар.");
+    it.set("ordered_qty", was);
+    it.set("qty", qty);
+    it.set("refuse_reason", x.reason);
+    texts.push(it.getString("name") + " — " + qtyText(was - qty, unit) + " (" + REFUSE_REASONS[x.reason] + ")");
+  }
+  if (!items.some((i) => i.getFloat("qty") > 0)) {
+    bad("Магазин не принял ничего: такой заказ отменяет поддержка Zakup.KG.");
+  }
+  let total = 0;
+  for (const it of items) {
+    total += it.getFloat("price") * it.getFloat("qty");
+    if (seen[it.id]) app.save(it);
+  }
+  order.set("total", round2(total));
+  const shown = texts.slice(0, 2).map((t) => (t.length > 130 ? t.slice(0, 129) + "…" : t));
+  return shown.join(", ") + (texts.length > 2 ? " и ещё " + (texts.length - 2) : "");
+}
+
 function notify(app, data) {
   const r = new Record(app.findCollectionByNameOrId("notifications"));
   r.load({
@@ -218,6 +260,7 @@ function deliveryCodeOk(app, orderId, code) {
 }
 
 module.exports = {
+  applyRefusal,
   createDeliveryCode,
   deliveryCodeOk,
   checkDeferDays,

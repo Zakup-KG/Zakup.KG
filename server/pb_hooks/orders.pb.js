@@ -149,7 +149,27 @@ onRecordUpdateRequest((e) => {
     }
   }
 
-  e.next();
+  // Магазин взял не всё: доставщик вместе с «доставлен» присылает refused (в базе такого поля нет). Строки, сумма и
+  // сам заказ сохраняются вместе: либо всё, либо ничего.
+  const refused = (e.requestInfo().body || {})["refused"];
+  let refusedText = "";
+  if (refused !== undefined && refused !== null) {
+    if (!(from === "in_work" && to === "delivered")) {
+      throw new BadRequestError("Отказ от товара отмечается только при доставке.");
+    }
+    const app = e.app;
+    app.runInTransaction((tx) => {
+      e.app = tx;
+      try {
+        refusedText = z.applyRefusal(tx, r, JSON.parse(JSON.stringify(refused)));
+        e.next();
+      } finally {
+        e.app = app;
+      }
+    });
+  } else {
+    e.next();
+  }
 
   const num = z.orderNumberText(r.getInt("number"));
   const shopId = r.getString("shop");
@@ -164,7 +184,8 @@ onRecordUpdateRequest((e) => {
       z.notify(e.app, { company: shopId, kind: "rejected", text: "Заказ № " + num + " отклонён", from_company: supplierId, order: r.id });
     }
     if (to === "delivered") {
-      const how = r.getString("payment") === "defer" ? (deferred ? ", магазин попросил отсрочку" : ", в отсрочку") : (r.getBool("paid") ? ", оплачен" : "");
+      const how = (r.getString("payment") === "defer" ? (deferred ? ", магазин попросил отсрочку" : ", в отсрочку") : (r.getBool("paid") ? ", оплачен" : "")) +
+        (refusedText ? ". Не принято: " + refusedText + ". Сумма: " + String(r.getFloat("total")).replace(".", ",") + " с" : "");
       z.notify(e.app, { company: shopId, kind: "delivered", text: "Заказ № " + num + " доставлен" + how, from_company: supplierId, order: r.id });
       z.notify(e.app, { company: supplierId, kind: "delivered", text: "Заказ № " + num + " доставлен" + how, from_company: shopId, order: r.id });
     }
@@ -209,6 +230,9 @@ onRecordCreateRequest((e) => {
   }
 
   const qty = r.getFloat("qty");
+  if (!(qty > 0)) throw new BadRequestError("Укажите количество.");
+  r.set("ordered_qty", 0);
+  r.set("refuse_reason", "");
   const pack = product.getString("pack_type");
   if (pack !== "kg" && Math.floor(qty) !== qty) {
     throw new BadRequestError("Количество должно быть целым.");

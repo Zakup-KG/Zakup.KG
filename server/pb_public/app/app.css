@@ -490,6 +490,10 @@ details.desc textarea:focus{border-color:var(--green)}
 .qin::-webkit-inner-spin-button,.qin::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .stepper.sm button{width:34px;height:34px;font-size:18px;border-radius:10px}
 .stepper.sm .qin{width:44px;height:34px;font-size:15px;border-radius:10px}
+.rf-list{display:flex;flex-direction:column;gap:12px;max-height:52vh;overflow:auto}
+.rf{display:flex;flex-direction:column;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.rf-why{display:flex;flex-direction:column;gap:6px}.rf-why[hidden]{display:none}
+.rf-chips{display:flex;flex-wrap:wrap;gap:6px}.rf-chips .chip{height:34px;padding:0 12px;font-size:13px}
 .urgent-opt{display:flex;align-items:center;gap:12px;padding:14px;border-radius:16px;background:var(--card);box-shadow:var(--sh-1);border:2px solid transparent;transition:border-color .2s}
 .urgent-opt.on{border-color:#D8392C}
 .urgent-opt .switch[aria-checked="true"]{background:#D8392C}

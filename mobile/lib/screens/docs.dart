@@ -128,7 +128,7 @@ Future<pw.ThemeData> _pdfTheme() async {
 Future<Uint8List> invoicePdf(J o) async {
   final theme = await _pdfTheme();
   const ink = PdfColor.fromInt(0xFF14201A), mut = PdfColor.fromInt(0xFF58645D), ln = PdfColor.fromInt(0xFFE4E9E5), gr = PdfColor.fromInt(0xFF16803C);
-  final s = shopOf(o), sup = supOf(o), list = items(o);
+  final s = shopOf(o), sup = supOf(o), list = takenItems(o);
   final sum = list.fold<num>(0, (a, l) => a + lineSum(l));
   pw.TextStyle st(double sz, {bool b = false, PdfColor c = ink}) => pw.TextStyle(fontSize: sz, fontWeight: b ? pw.FontWeight.bold : pw.FontWeight.normal, color: c);
   pw.Widget party(String h, J c) => pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
@@ -251,7 +251,7 @@ Future<void> shareReportXlsx(J r, String period) async {
   sheet('Заказы', [
     ['№', 'Магазин', 'Доставлен', 'Позиций', 'Сумма, с', 'Способ оплаты', 'Оплата', 'Доставщик'],
     for (final o in (r['doneList'] as List<J>))
-      [orderNo(o['number']), '${shopOf(o)['name'] ?? ''}', dmy(o['delivered_at']), items(o).length, n(o['total']), o['payment'] == 'defer' ? 'в отсрочку' : 'сразу', o['paid'] == true ? 'оплачен' : 'долг', '${o['courier_name'] ?? ''}'],
+      [orderNo(o['number']), '${shopOf(o)['name'] ?? ''}', dmy(o['delivered_at']), takenItems(o).length, n(o['total']), o['payment'] == 'defer' ? 'в отсрочку' : 'сразу', o['paid'] == true ? 'оплачен' : 'долг', '${o['courier_name'] ?? ''}'],
   ]);
   sheet('Товары', [
     ['Товар', 'Количество', 'Ед.', 'Сумма, с'],

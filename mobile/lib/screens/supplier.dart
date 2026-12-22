@@ -864,7 +864,7 @@ class _ReportScreenState extends State<ReportScreen> {
     final sum = done.fold<num>(0, (a, o) => a + numOf(o['total']));
     final prods = <String, num>{}, qty = <String, num>{}, unit = <String, String>{}, shops = <String, ({String name, int n, num s})>{};
     for (final o in done) {
-      for (final l in items(o)) {
+      for (final l in takenItems(o)) {
         final k = '${l['name']}${'${l['volume_text'] ?? ''}'.isNotEmpty ? ', ${l['volume_text']}' : ''}';
         prods[k] = (prods[k] ?? 0) + lineSum(l);
         qty[k] = (qty[k] ?? 0) + numOf(l['qty']);

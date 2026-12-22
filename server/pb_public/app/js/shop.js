@@ -1,7 +1,7 @@
 // Магазин: лента, каталог, карточка товара, корзина, заказы.
 import {
   pb, S, R, $, $$, esc, fmt, toast, sheet, closeSheet, go, push, back, nav, renderNav, openTab, errText, act, confirmSheet, working, store,
-  items, orderNo, dm, dmy, hm, ago, todayISO, dateValue, supOf, pillOf, rejectText, ORDER_EXPAND, newId,
+  items, orderedQty, orderNo, dm, dmy, hm, ago, todayISO, dateValue, supOf, pillOf, rejectText, ORDER_EXPAND, newId,
   TYPE, volText, nameVol, prodPhoto, zimg, emptyBox, loadingBox, errorBox, moreBtn, view, plural, posWord, callBtns, catName
 } from './core.js';
 import { qrCard, fillQR, loadSecret, deferTerms, supDeferDays, itemRows, payBlock, invoiceCard, invButtons, prepareInv, hasInvoice } from './common.js';
@@ -319,7 +319,7 @@ function renderShopOrder() {
 $('#mo-body').addEventListener('click', e => {
   if (!e.target.closest('[data-reorder]') || !curSO) return;
   const rows = items(curSO).filter(l => l.product);
-  rows.forEach(l => addToCart({ pid: l.product, q: +l.qty || 1, urgent: false }));
+  rows.forEach(l => addToCart({ pid: l.product, q: orderedQty(l) || 1, urgent: false }));
   toast('Товары заказа в корзине. Уберите лишнее или измените количество');
   openTab('cart');
 });

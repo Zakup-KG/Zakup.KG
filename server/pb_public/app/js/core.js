@@ -90,6 +90,13 @@ export function zimg(src, big, name, cls) {
 export const orderNo = n => String(n || '').padStart(4, '0');
 export const items = o => (o.expand && o.expand.order_items_via_order) || [];
 export const lineSum = l => (+l.price || 0) * (+l.qty || 0);
+// Отказ от части товара при доставке: qty — сколько магазин принял, ordered_qty — сколько заказывал (0 — приняли всё)
+export const REFUSE = { damaged: 'Брак или повреждён', expiry: 'Срок годности', wrong: 'Привезли не то', missing: 'Не привезли', unwanted: 'Магазин передумал' };
+export const round3 = n => Math.round(n * 1000) / 1000;
+export const refusedQty = l => (+l.ordered_qty > +l.qty ? round3(l.ordered_qty - l.qty) : 0);
+export const orderedQty = l => (refusedQty(l) ? +l.ordered_qty : +l.qty);
+// Строки накладной: без товаров, от которых отказались целиком
+export const takenItems = o => items(o).filter(l => +l.qty > 0);
 export const qtyText = l => String(l.qty).replace('.', ',') + ' ' + (l.unit || '');
 export const coName = c => (c && c.name) || '—';
 export const shopOf = o => (o.expand && o.expand.shop) || {};

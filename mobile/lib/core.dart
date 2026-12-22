@@ -294,6 +294,24 @@ List<J> exList(J o, String k) { final e = o['expand']; if (e is Map && e[k] is L
 List<J> items(J o) => exList(o, 'order_items_via_order');
 num lineSum(J l) => numOf(l['price']) * numOf(l['qty']);
 String qtyText(J l) { final q = numOf(l['qty']); return '${q == q.roundToDouble() ? q.round() : q.toString().replaceAll('.', ',')} ${l['unit'] ?? ''}'; }
+
+// Отказ от части товара при доставке: qty — сколько магазин принял, ordered_qty — сколько заказывал (0 — приняли всё)
+const REFUSE = {'damaged': 'Брак или повреждён', 'expiry': 'Срок годности', 'wrong': 'Привезли не то', 'missing': 'Не привезли', 'unwanted': 'Магазин передумал'};
+num round3(num n) => (n * 1000).round() / 1000;
+num refusedQty(J l) => numOf(l['ordered_qty']) > numOf(l['qty']) ? round3(numOf(l['ordered_qty']) - numOf(l['qty'])) : 0;
+num orderedQty(J l) => refusedQty(l) > 0 ? numOf(l['ordered_qty']) : numOf(l['qty']);
+/// Строки накладной: без товаров, от которых отказались целиком
+List<J> takenItems(J o) => items(o).where((l) => numOf(l['qty']) > 0).toList();
+/// Заказ с учётом отказа, который доставщик отметил, но ещё не отправил: {id строки: (принято, причина)}
+J withRefused(J o, Map<String, (num, String)> refused) {
+  if (refused.isEmpty) return o;
+  final list = [
+    for (final l in items(o))
+      if (refused['${l['id']}'] case final r?) {...l, 'ordered_qty': l['qty'], 'qty': r.$1, 'refuse_reason': r.$2} else l,
+  ];
+  final total = list.fold<num>(0, (a, l) => a + lineSum(l));
+  return {...o, 'total': (total * 100).round() / 100, 'expand': {...(o['expand'] as Map), 'order_items_via_order': list}};
+}
 J shopOf(J o) => ex(o, 'shop');
 J supOf(J o) => ex(o, 'supplier');
 

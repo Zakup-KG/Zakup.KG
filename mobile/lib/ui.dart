@@ -629,6 +629,8 @@ class ItemRows extends StatelessWidget {
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('${l['name']}${'${l['volume_text'] ?? ''}'.isNotEmpty ? ', ${l['volume_text']}' : ''}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                 Text(out?.contains(l['id']) == true ? tr('Нет в наличии') : '${tr(qtyText(l))} × ${fmt(numOf(l['price']))} с', style: TextStyle(color: z.muted, fontSize: 12)),
+                if (refusedQty(l) > 0)
+                  Text('${tr('Не принято')} ${tr(qtyText({...l, 'qty': refusedQty(l)}))}: ${tr(REFUSE['${l['refuse_reason']}'] ?? 'Другое').toLowerCase()}', style: TextStyle(color: z.red, fontSize: 12, fontWeight: FontWeight.w700)),
               ])),
               if (onToggle != null)
                 TextButton(
@@ -699,7 +701,7 @@ class InvoiceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const ink = Color(0xFF14201A), mut = Color(0xFF58645D), ln = Color(0xFFE4E9E5), gr = Color(0xFF16803C);
-    final s = shopOf(o), sup = supOf(o), list = items(o);
+    final s = shopOf(o), sup = supOf(o), list = takenItems(o);
     final sum = list.fold<num>(0, (a, l) => a + lineSum(l));
     TextStyle st(double sz, {FontWeight w = FontWeight.w500, Color c = ink}) => TextStyle(fontSize: sz, fontWeight: w, color: c);
     Widget party(String h, J c) => Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

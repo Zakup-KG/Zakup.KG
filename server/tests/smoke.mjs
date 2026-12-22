@@ -253,6 +253,72 @@ const courier2Token = await login("users", courier2Phone, "pass12345");
 ok((await list("notifications", courier2Token)).data.items.some((n) => n.kind === "assigned" && n.order === moveId), "новый доставщик получил уведомление о назначении");
 
 console.log("Удаление доставщика");
+console.log("Отказ от части товара при доставке");
+{
+  const kg = await create("products", { supplier: sup.company.id, name: "Сахар", category: kefir.data.category, pack_type: "kg", price: 90.5, in_stock: true }, sup.token);
+  const place = async (payment) => {
+    const id = ("r" + run + Math.random().toString(36).slice(2) + "000000000000000").slice(0, 15);
+    const r = await api("POST", "/api/batch", { requests: [
+      { method: "POST", url: "/api/collections/orders/records", body: { id, shop: shop.company.id, supplier: sup.company.id, payment } },
+      { method: "POST", url: "/api/collections/order_items/records", body: { order: id, product: kefir.data.id, qty: 5, ordered_qty: 99, refuse_reason: "damaged" } },
+      { method: "POST", url: "/api/collections/order_items/records", body: { order: id, product: kg.data.id, qty: 2.5 } },
+    ] }, shop.token);
+    ok(r.status === 200, "заказ для отказа оформлен", r.data);
+    await update("orders", id, { status: "in_work", courier: courier.data.id, delivery_date: "2026-12-03 06:00:00.000Z" }, sup.token);
+    const rows = (await list("order_items", shop.token, `&filter=${encodeURIComponent(`order='${id}'`)}`)).data.items;
+    return { id, a: rows.find((x) => x.unit !== "кг"), b: rows.find((x) => x.unit === "кг"), code: await codeOf(id), rows };
+  };
+  const zero = await api("POST", "/api/batch", { requests: [
+    { method: "POST", url: "/api/collections/orders/records", body: { id: ("z" + run + "000000000000000").slice(0, 15), shop: shop.company.id, supplier: sup.company.id } },
+    { method: "POST", url: "/api/collections/order_items/records", body: { order: ("z" + run + "000000000000000").slice(0, 15), product: kefir.data.id, qty: 0 } },
+  ] }, shop.token);
+  ok(zero.status >= 400, "ноль штук не заказать");
+
+  const debtSum = async () => (await list("debts", shop.token)).data.items.reduce((n, d) => n + d.sum, 0);
+  const debtWas = await debtSum();
+  const p = await place("defer"), full = (await view("orders", p.id, shop.token)).data.total;
+  ok(p.a.ordered_qty === 0 && !p.a.refuse_reason, "магазин не может сам записать отказ в строку", p.a);
+  const send = (refused, token = courierToken, extra = {}) => update("orders", p.id, { status: "delivered", delivery_code: p.code, refused, ...extra }, token);
+  const bad = [
+    ["чужую строку", [{ item: "nosuchitem00000", qty: 0, reason: "damaged" }]],
+    ["больше заказанного", [{ item: p.a.id, qty: 6, reason: "damaged" }]],
+    ["без изменений", [{ item: p.a.id, qty: 5, reason: "damaged" }]],
+    ["меньше нуля", [{ item: p.a.id, qty: -1, reason: "damaged" }]],
+    ["количество текстом", [{ item: p.a.id, qty: "1", reason: "damaged" }]],
+    ["дробные штуки", [{ item: p.a.id, qty: 1.5, reason: "damaged" }]],
+    ["без причины", [{ item: p.a.id, qty: 1 }]],
+    ["незнакомую причину", [{ item: p.a.id, qty: 1, reason: "toString" }]],
+    ["одну строку дважды", [{ item: p.a.id, qty: 4, reason: "damaged" }, { item: p.a.id, qty: 1, reason: "damaged" }]],
+    ["пустой список", []],
+    ["весь заказ", [{ item: p.a.id, qty: 0, reason: "damaged" }, { item: p.b.id, qty: 0, reason: "damaged" }]],
+  ];
+  for (const [name, refused] of bad) { const r = await send(refused); ok(r.status === 400, "отказ не принимается: " + name, r); }
+  ok((await update("orders", p.id, { status: "delivered", refused: [{ item: p.a.id, qty: 3, reason: "damaged" }] }, courierToken)).status === 400, "отказ без QR-кода не принимается");
+  ok((await send([{ item: p.a.id, qty: 3, reason: "damaged" }], courierToken, { total: 1 })).status >= 400, "сумму доставщик не присылает");
+  ok((await update("orders", p.id, { refused: [{ item: p.a.id, qty: 3, reason: "damaged" }] }, sup.token)).status === 400, "без доставки отказ не отметить");
+  const still = (await view("orders", p.id, shop.token)).data, stillA = (await view("order_items", p.a.id, shop.token)).data;
+  ok(still.status === "in_work" && still.total === full && stillA.qty === 5, "после отклонённых попыток заказ не изменился", [still, stillA]);
+  ok((await update("order_items", p.a.id, { qty: 1 }, courierToken)).status >= 400, "строку заказа доставщик напрямую не меняет");
+
+  const done = await send([{ item: p.a.id, qty: 3, reason: "damaged" }, { item: p.b.id, qty: 0, reason: "unwanted" }], courierToken, { payment: "defer" });
+  const want = Math.round(p.a.price * 3 * 100) / 100;
+  ok(done.status === 200 && done.data.status === "delivered" && done.data.total === want && done.data.paid === false, "магазин взял не всё: сумма пересчитана", done);
+  const a = (await view("order_items", p.a.id, shop.token)).data, b = (await view("order_items", p.b.id, shop.token)).data;
+  ok(a.qty === 3 && a.ordered_qty === 5 && a.refuse_reason === "damaged" && b.qty === 0 && b.ordered_qty === 2.5, "в строках видно заказанное, принятое и причину", [a, b]);
+  const debtNow = await debtSum();
+  ok(Math.abs(debtNow - debtWas - want) < 0.001, "долг считается по принятому", [debtWas, debtNow, want]);
+  for (const [who, t] of [["магазин", shop.token], ["поставщик", sup.token]]) {
+    const n = (await list("notifications", t)).data.items.find((x) => x.order === p.id && x.kind === "delivered");
+    ok(!!n && n.text.includes("Не принято: ") && n.text.includes("2 шт (брак или повреждён)") && n.text.includes("2,5 кг (магазин передумал)"), who + " узнал, что не принято", n);
+  }
+  ok((await send([{ item: p.a.id, qty: 1, reason: "damaged" }])).status >= 400, "после доставки отказ не изменить");
+  await update("orders", p.id, { paid: true }, sup.token);
+
+  const q = await place("now");
+  const paid = await update("orders", q.id, { status: "delivered", paid: true, delivery_code: q.code, refused: [{ item: q.b.id, qty: 1.5, reason: "missing" }] }, courierToken);
+  ok(paid.status === 200 && paid.data.paid === true && paid.data.total === Math.round((q.a.price * 5 + 90.5 * 1.5) * 100) / 100, "оплаченный при доставке заказ: сумма по принятому", paid);
+}
+
 const del = await api("DELETE", `/api/collections/users/records/${courier.data.id}`, null, sup.token);
 ok(del.status === 204, "поставщик удалил доставщика одной кнопкой", del.data);
 order = (await api("GET", `/api/collections/orders/records/${orderId}`, null, shop.token)).data;

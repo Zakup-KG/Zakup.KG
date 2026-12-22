@@ -96,36 +96,54 @@ class CourierOrderScreen extends StatefulWidget {
 class _CourierOrderScreenState extends State<CourierOrderScreen> {
   String get id => widget.id;
   late bool askPay = widget.scanned;
+  late String secret = widget.secret; // QR уже отсканирован: второй раз сканировать не нужно
+  Map<String, (num, String)> refused = {}; // от чего магазин отказался: {id строки: (принято, причина)}
+
+  /// Магазин взял не всё: отметить, сколько принято и почему
+  Future<void> editRefused(BuildContext context, J o) async {
+    final r = await Navigator.push<Map<String, (num, String)>>(context, MaterialPageRoute(builder: (_) => RefuseScreen(o, refused)));
+    if (r != null && mounted) setState(() => refused = r);
+  }
 
   /// QR верный: отметить доставку и оплату
-  void payChoice(BuildContext context, J o, Future<void> Function() reload, [String secret = '']) {
-    if (o['payment'] == 'defer') return done(context, o, true, reload, secret);
+  void payChoice(BuildContext context, J o, J order, Future<void> Function() reload) {
+    if (o['payment'] == 'defer') return done(context, o, true, reload);
     sheet(context, (c) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SheetTitle('${tr('QR подтверждён')}: ${tr('заказ №')} ${orderNo(o['number'])}'),
           Muted('${shopOf(o)['name'] ?? ''}, ${fmt(numOf(o['total']))} с', align: TextAlign.center),
           const Gap(14),
-          FilledButton.icon(onPressed: () { Navigator.pop(c); done(context, o, false, reload, secret); }, icon: const ZIcon(Icons.check), label: Text(tr('Доставлен, оплачено'))),
+          FilledButton.icon(onPressed: () { Navigator.pop(c); done(context, o, false, reload); }, icon: const ZIcon(Icons.check), label: Text(tr('Доставлен, оплачено'))),
           const Gap(8),
-          OutlinedButton(onPressed: () { Navigator.pop(c); done(context, o, true, reload, secret); }, child: Text(tr('В отсрочку'))),
+          OutlinedButton(onPressed: () { Navigator.pop(c); done(context, o, true, reload); }, child: Text(tr('В отсрочку'))),
+          const Gap(8),
+          TextButton(onPressed: () { Navigator.pop(c); editRefused(context, order); }, child: Text(tr(refused.isEmpty ? 'Магазин взял не всё' : 'Изменить отказ'))),
         ]));
   }
 
-  Future<void> scan(BuildContext context, J o, Future<void> Function() reload) async {
+  Future<void> scan(BuildContext context, J o, J order, Future<void> Function() reload) async {
     final code = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => ScanScreen(hint: '${shopOf(o)['name'] ?? ''}, ${tr('заказ №')} ${orderNo(o['number'])}')));
     if (code == null || !context.mounted) return;
-    if (orderIdFromCode(code) == o['id']) return payChoice(context, o, reload, secretFromCode(code));
+    if (orderIdFromCode(code) == o['id']) {
+      setState(() => secret = secretFromCode(code));
+      return payChoice(context, o, order, reload);
+    }
     toast(tr(orderIdFromCode(code) == null ? 'Это не QR-код заказа Zakup.KG' : 'Это QR-код другого заказа'), bad: true);
   }
 
-  void done(BuildContext context, J o, bool defer, Future<void> Function() reload, [String secret = '']) {
+  void done(BuildContext context, J o, bool defer, Future<void> Function() reload) {
     final ask = defer && o['payment'] != 'defer';
     final text = '${shopOf(o)['name'] ?? ''}, ${fmt(numOf(o['total']))} с. ${defer ? '${ask ? tr('Магазин просит отсрочку.') : ''} ${tr(deferTerms(deferDays(o)))}' : tr('Деньги получены при доставке.')}';
     confirmSheet(context, '${tr('Заказ №')} ${orderNo(o['number'])} ${tr(defer ? 'доставлен в отсрочку?' : 'доставлен и оплачен?')}', text, tr(defer ? 'Да, в отсрочку' : 'Да, оплачено'), () async {
-      final data = <String, dynamic>{...(defer ? {'status': 'delivered', 'payment': 'defer'} : {'status': 'delivered', 'paid': true}), if (secret.isNotEmpty) 'delivery_code': secret};
+      final data = <String, dynamic>{...(defer ? {'status': 'delivered', 'payment': 'defer'} : {'status': 'delivered', 'paid': true}), if (secret.isNotEmpty) 'delivery_code': secret,
+        if (refused.isNotEmpty) 'refused': [for (final e in refused.entries) {'item': e.key, 'qty': e.value.$1, 'reason': e.value.$2}],
+      };
       final ok = await act(() => pb.collection('orders').update('${o['id']}', body: data), '${tr('Заказ №')} ${orderNo(o['number'])} ${tr(defer ? 'доставлен в отсрочку' : 'доставлен и оплачен')}');
       if (ok) {
+        refused = {}; // теперь это записано в самом заказе
         reload();
         app.refreshBadges();
+      } else if (mounted) {
+        setState(() => secret = ''); // код мог не подойти: дать отсканировать снова
       }
       return ok;
     });
@@ -144,24 +162,25 @@ class _CourierOrderScreenState extends State<CourierOrderScreen> {
         cache: 'order:${widget.id}',
         load: () async => (await pb.collection('orders').getOne(id, expand: ORDER_EXPAND)).toJson(),
         listen: [app.ordersTick],
-        build: (context, o, reload) {
+        build: (context, order, reload) {
+          final o = order['status'] == 'in_work' ? withRefused(order, refused) : order;
           final sh = shopOf(o), k = dayDiff(o['delivery_date']);
           Widget? bar;
           // Заказ «сразу»: доставщик отмечает, что получил деньги, или, если магазин попросил, отдаёт в отсрочку.
           if (o['status'] == 'in_work' && askPay) {
             askPay = false;
-            WidgetsBinding.instance.addPostFrameCallback((_) { if (context.mounted) payChoice(context, o, reload, widget.secret); });
+            WidgetsBinding.instance.addPostFrameCallback((_) { if (context.mounted) payChoice(context, o, order, reload); });
           }
-          if (o['status'] == 'in_work' && app.flag('qr_delivery')) {
+          if (o['status'] == 'in_work' && app.flag('qr_delivery') && secret.isEmpty) {
             // Доставка по QR: доставщик сканирует код в приложении магазина, затем отмечает оплату.
-            bar = FilledButton.icon(onPressed: () => scan(context, o, reload), icon: const ZIcon(Icons.qr_code_scanner), label: Text(tr('Подтвердить доставку по QR')));
+            bar = FilledButton.icon(onPressed: () => scan(context, o, order, reload), icon: const ZIcon(Icons.qr_code_scanner), label: Text(tr('Подтвердить доставку по QR')));
           } else if (o['status'] == 'in_work') {
             bar = o['payment'] == 'defer'
                 ? FilledButton.icon(onPressed: () => done(context, o, true, reload), icon: const ZIcon(Icons.check), label: Text(tr('Доставлен, в отсрочку')))
                 : Row(children: [
-                    Expanded(child: OutlinedButton(onPressed: () => done(context, o, true, reload), child: Text(tr('В отсрочку')))),
+                    OutlinedButton(onPressed: () => done(context, o, true, reload), child: Text(tr('В отсрочку'))),
                     const Gap(8),
-                    Expanded(flex: 3, child: FilledButton.icon(onPressed: () => done(context, o, false, reload), icon: const ZIcon(Icons.check), label: Text(tr('Доставлен, оплачено')))),
+                    Expanded(child: FilledButton.icon(onPressed: () => done(context, o, false, reload), icon: const ZIcon(Icons.check), label: FittedBox(child: Text(tr('Доставлен, оплачено'))))),
                   ]);
           } else if (o['status'] == 'delivered' && o['paid'] != true && o['payment'] == 'defer') {
             bar = FilledButton.icon(onPressed: () => debtPaid(context, o, reload), icon: const ZIcon(Icons.account_balance_wallet_outlined), label: Text(tr('Долг погашен')));
@@ -177,6 +196,8 @@ class _CourierOrderScreenState extends State<CourierOrderScreen> {
                   ? InfoLine(Icons.check, '${tr('Доставлено')} ${dmy(o['delivered_at'])} ${tr('в')} ${hm(o['delivered_at'])}', kind: 'grey')
                   : InfoLine(Icons.event_outlined, '${tr('Поставка')} ${dayWord(k).isNotEmpty ? '${tr(dayWord(k))}, ' : ''}${dmy(o['delivery_date'])}'),
               OrderItemsCard(o),
+              if (o['status'] == 'in_work')
+                OutlinedButton.icon(onPressed: () => editRefused(context, order), icon: const ZIcon(Icons.remove_shopping_cart_outlined), label: Text(tr(refused.isEmpty ? 'Магазин взял не всё' : 'Изменить отказ'))),
               Bold(tr('Накладная'), size: 16),
               InvoiceBlock(o),
             ])),
@@ -184,4 +205,108 @@ class _CourierOrderScreenState extends State<CourierOrderScreen> {
           );
         },
       );
+}
+
+/// Магазин взял не всё: сколько принято по каждой строке и почему не взяли остальное. Ничего не отправляет —
+/// возвращает отметки, они уйдут на сервер вместе с «доставлен».
+class RefuseScreen extends StatefulWidget {
+  final J order;
+  final Map<String, (num, String)> refused;
+  const RefuseScreen(this.order, this.refused, {super.key});
+  @override
+  State<RefuseScreen> createState() => _RefuseScreenState();
+}
+
+class _RefuseScreenState extends State<RefuseScreen> {
+  late final list = items(widget.order);
+  late final qty = {for (final l in list) '${l['id']}': widget.refused['${l['id']}']?.$1 ?? numOf(l['qty'])};
+  late final reason = {for (final e in widget.refused.entries) e.key: e.value.$2};
+  late final text = {for (final l in list) '${l['id']}': TextEditingController(text: _s(qty['${l['id']}']!))};
+
+  static String _s(num n) => n == n.roundToDouble() ? '${n.round()}' : '$n'.replaceAll('.', ',');
+
+  @override
+  void dispose() {
+    for (final c in text.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void put(String id, num max, num v, {bool typed = false}) => setState(() {
+        qty[id] = round3(v.clamp(0, max));
+        if (!typed || v > max) text[id]!.text = _s(qty[id]!);
+      });
+
+  void save() {
+    final r = <String, (num, String)>{};
+    for (final l in list) {
+      final id = '${l['id']}';
+      if (qty[id]! >= numOf(l['qty'])) continue;
+      final why = reason[id];
+      if (why == null) return toast('${tr('Укажите причину')}: ${l['name']}', bad: true);
+      r[id] = (qty[id]!, why);
+    }
+    if (qty.values.every((q) => q <= 0)) return toast(tr('Если магазин не берёт ничего, позвоните в поддержку Zakup.KG'), bad: true);
+    Navigator.pop(context, r);
+  }
+
+  Widget line(BuildContext context, J l) {
+    final z = zk(context), id = '${l['id']}', max = numOf(l['qty']), q = qty[id]!, kg = l['unit'] == 'кг';
+    return ZCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Bold('${l['name']}${'${l['volume_text'] ?? ''}'.isNotEmpty ? ', ${l['volume_text']}' : ''}', size: 15),
+        Muted('${tr('Заказано')} ${tr(qtyText(l))} × ${fmt(numOf(l['price']))} с', size: 12),
+        const Gap(8),
+        Row(children: [
+          Expanded(child: Text(tr('Принято'), style: const TextStyle(fontWeight: FontWeight.w700))),
+          IconButton.outlined(tooltip: tr('Меньше'), onPressed: q > 0 ? () => put(id, max, q - 1) : null, icon: const ZIcon(Icons.remove)),
+          SizedBox(
+            width: 84,
+            child: TextField(
+              controller: text[id],
+              textAlign: TextAlign.center,
+              keyboardType: TextInputType.numberWithOptions(decimal: kg),
+              decoration: InputDecoration(isDense: true, suffixText: tr('${l['unit'] ?? ''}')),
+              onChanged: (s) {
+                final v = num.tryParse(s.trim().replaceAll(',', '.')) ?? 0;
+                put(id, max, kg ? v : v.floor(), typed: true);
+              },
+              onEditingComplete: () { put(id, max, qty[id]!); FocusScope.of(context).unfocus(); },
+            ),
+          ),
+          IconButton.outlined(tooltip: tr('Больше'), onPressed: q < max ? () => put(id, max, q + 1) : null, icon: const ZIcon(Icons.add)),
+        ]),
+        if (q < max) ...[
+          const Gap(8),
+          Text('${tr('Не принято')} ${tr(qtyText({...l, 'qty': round3(max - q)}))}. ${tr('Почему?')}', style: TextStyle(color: z.red, fontWeight: FontWeight.w700, fontSize: 13)),
+          const Gap(6),
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            for (final r in REFUSE.entries) ChoiceChip(label: Text(tr(r.value)), selected: reason[id] == r.key, onSelected: (_) => setState(() => reason[id] = r.key)),
+          ]),
+        ],
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sum = list.fold<num>(0, (a, l) => a + numOf(l['price']) * qty['${l['id']}']!);
+    return Scaffold(
+      appBar: AppBar(title: Text(tr('Магазин взял не всё'))),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: spaced([
+        Muted(tr('Укажите, сколько магазин принял. Остальное вернётся поставщику, сумма пересчитается.'), size: 13),
+        for (final l in list) line(context, l),
+      ])),
+      bottomNavigationBar: SafeArea(child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [Expanded(child: Bold(tr('Итого'))), Bold('${fmt(sum)} с', size: 18)]),
+          const Gap(8),
+          FilledButton(onPressed: save, child: Text(tr('Готово'))),
+        ]),
+      )),
+    );
+  }
 }

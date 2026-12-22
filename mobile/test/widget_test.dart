@@ -39,4 +39,19 @@ void main() {
     expect(orderIdFromCode('https://example.com'), isNull);
     expect(orderIdFromCode('ZAKUP-DELIVERY:abc'), isNull);
   });
+  test('отказ от части товара: сумма, накладная, повтор заказа', () {
+    final o = <String, dynamic>{'total': 950, 'expand': {'order_items_via_order': [
+      {'id': 'a', 'qty': 5, 'price': 100, 'unit': 'шт'},
+      {'id': 'b', 'qty': 2.5, 'price': 180, 'unit': 'кг'},
+    ]}};
+    final r = withRefused(o, {'a': (3, 'damaged'), 'b': (0, 'unwanted')});
+    expect(r['total'], 300);
+    expect(refusedQty(items(r)[0]), 2);
+    expect(refusedQty(items(r)[1]), 2.5);
+    expect(takenItems(r).length, 1);
+    expect(orderedQty(items(r)[0]), 5);
+    expect(items(o)[0]['qty'], 5); // сам заказ не меняется
+    expect(refusedQty({'qty': 5, 'ordered_qty': 0}), 0);
+    expect(identical(withRefused(o, {}), o), true);
+  });
 }
