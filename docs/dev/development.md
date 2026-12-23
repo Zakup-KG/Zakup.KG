@@ -12,7 +12,7 @@
    ./pocketbase serve
    ```
 
-   Миграции применяются сами. Сайт — `http://127.0.0.1:8090/app/`, админка — `/admin/`, приложение в браузере — `/mobile/`,
+   Миграции применяются сами. Сайт — `http://127.0.0.1:8090/app/`, админка — `/admin/`,
    служебная панель — `/_/`.
 3. Служебный вход разработчика:
 
@@ -54,7 +54,6 @@ flutter pub get
 flutter run                 # телефон или эмулятор
 flutter analyze --no-fatal-infos
 flutter test                # форматы, даты, перевод, хранение фото
-bash tool/build_web.sh      # веб-версия в server/pb_public/mobile
 ```
 
 Материальные виджеты подключены пакетом `material_ui` (с Flutter 3.47 они вынесены из SDK): импортируйте
@@ -66,7 +65,6 @@ bash tool/build_web.sh      # веб-версия в server/pb_public/mobile
 |---|---|---|
 | `lib/i18n_ky.dart` | словарь сайта `pb_public/app/js/i18n.js` | `node tool/gen_i18n.mjs` |
 | `lib/icons_mvp.dart` | `<symbol id="i-…">` в `mockups/mvp.html` | `python3 tool/gen_icons.py` |
-| `server/pb_public/mobile/` | сборка Flutter web | `bash tool/build_web.sh` |
 
 Новую фразу интерфейса добавляйте в словарь сайта (`KY` в `i18n.js`) и перегенерируйте `i18n_ky.dart`. Фразы, которые
 есть только в приложении, — в `_extra` в `lib/i18n.dart`. Названия товаров, компаний и адреса не переводятся: их не
@@ -111,6 +109,5 @@ down)`. Правило доступа меняйте заменой строки
 5. Админка, если сотрудникам нужно это видеть; описание действия в `describeAdminAction`.
 6. README и документация в `docs/`. Новые данные о пользователе, внешний сервис или другой доступ к данным — ещё и
    [Политика](../legal/privacy-policy.md) на обоих языках: таблица «что где поправить» — в `docs/legal/README.md`.
-7. Пересобрать веб-версию приложения (`tool/build_web.sh`).
 
 **Ветки.** Работа идёт в ветках `claude/…` и вливается в `main` через pull request.

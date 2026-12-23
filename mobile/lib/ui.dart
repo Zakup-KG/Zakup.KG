@@ -641,6 +641,18 @@ class ItemRows extends StatelessWidget {
             ]),
           ),
         ),
+      // Что поставщик убрал из заказа до принятия (записывает сервер)
+      if ('${order['removed_items'] ?? ''}'.isNotEmpty)
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(color: z.soft, borderRadius: BorderRadius.circular(12)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('Нет в наличии'), style: TextStyle(color: z.red, fontWeight: FontWeight.w700, fontSize: 13)),
+            Text('${order['removed_items']}', style: const TextStyle(fontSize: 13)),
+          ]),
+        ),
     ]);
   }
 }

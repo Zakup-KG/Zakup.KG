@@ -17,7 +17,7 @@ export function itemRows(o, edit, out) {
     return '<div class="item' + (off ? ' out' : '') + '">' + zimg(prodPhoto(p), prodPhoto(p, '600x0'), l.name, 'sm') + '<span class="grow"><span class="bold" style="font-size:14px">' + esc(l.name) + (l.volume_text ? ', ' + esc(l.volume_text) : '') + '</span><span class="xs muted">' +
       (off ? 'Нет в наличии' : qtyText(l) + ' × ' + fmt(l.price) + ' с') + '</span></span>' +
       (edit ? '<button type="button" class="out-btn' + (off ? ' on' : '') + '" data-out="' + l.id + '" aria-pressed="' + off + '">' + (off ? 'Вернуть' : 'Нет') + '</button>' : '<span class="i-sum">' + fmt(lineSum(l)) + ' с</span>') + '</div>';
-  }).join('');
+  }).join('') + (o.removed_items ? '<div class="gone-line"><b>Нет в наличии</b><span class="o-name">' + esc(o.removed_items) + '</span></div>' : '');
 }
 export const liveItems = (o, out) => items(o).filter(l => !(out && out.has(l.id)));
 export const liveSum = (o, out) => liveItems(o, out).reduce((s, l) => s + lineSum(l), 0);

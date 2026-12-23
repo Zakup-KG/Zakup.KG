@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   subgraph Клиенты
-    APP["Приложение Flutter<br/>mobile/ (Android, iOS, веб)"]
+    APP["Приложение Flutter<br/>mobile/ (Android, iOS)"]
     SITE["Сайт /app/<br/>HTML + JS без сборки"]
     ADMIN["Админка /admin/<br/>HTML + JS без сборки"]
   end
@@ -71,13 +71,11 @@ PocketBase сам раздаёт папку `server/pb_public/`:
 |---|---|---|
 | `/app/` | `pb_public/app/` | Сайт для магазина, поставщика и доставщика |
 | `/admin/` | `pb_public/admin/` | Админка Zakup.KG |
-| `/mobile/` | `pb_public/mobile/` | Веб-сборка Flutter-приложения (собирается из `mobile/`, лежит в git). **Сейчас устарела**, см. ниже |
 | `/fonts/` | `pb_public/fonts/` | Шрифт Manrope для сайта и админки: у себя, а не с Google |
 | `/_/` | встроено | Служебная панель PocketBase для разработчика |
 
-Веб-сборка `/mobile/` последний раз пересобиралась 1 декабря 2026 и не содержит изменений приложения после этой даты.
-В частности, она не отправляет код доставки: при включённой «Доставке по QR» отметить доставку в ней нельзя. До
-пересборки (`mobile/tool/build_web.sh`) давайте пользователям сайт `/app/`.
+Веб-сборка приложения (`/mobile/`) удалена 23 декабря 2026: она устарела и загружала файлы с чужих адресов. Старая ссылка
+открывает сайт `/app/`, в нём те же функции.
 
 ## Где что лежит
 
@@ -87,7 +85,7 @@ server/
   pb_hooks/        серверная логика: orders, accounts, products, support, documents, admin, push, security, gzip
   pb_hooks/lib/zakup.js   общие функции хуков (статусы, уведомления, журнал)
   pb_hooks/lib/push.js    отправка push через Firebase
-  pb_public/       сайт, админка, веб-версия приложения
+  pb_public/       сайт, админка, шрифт
   tests/smoke.mjs  проверка основных сценариев на живом сервере
   start-phone.bat  запуск сервера в локальной сети (Windows)
   deploy/          установка на домашний сервер: инструкция, служба systemd, резервные копии

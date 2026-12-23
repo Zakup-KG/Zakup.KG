@@ -89,13 +89,13 @@ export async function openCompany(id) {
   let body = '<div class="sec"><h4>Реквизиты</h4><div class="kv"><span>ИНН</span><span class="mono">' + esc(c.inn) + '</span><span>Адрес</span><span>' + esc([c.city, c.address].filter(Boolean).join(', ')) + '</span><span>Телефон</span><span class="mono">' + (c.phone ? '<a class="linkbtn" href="tel:' + esc(c.phone) + '">' + esc(fmtPhone(c.phone)) + '</a>' : muted('—')) + '</span><span>Регистрация</span><span>' + fmtDate(c.created) + '</span>' +
     (c.type === 'supplier' ? '<span>Срок доставки</span><span>' + (c.delivery_days || 0) + ' дн.</span>' : '') + '</div></div>' +
     '<div class="sec"><h4>Работа</h4><div class="kv"><span>Заказов</span><span>' + ordersN + '</span><span>' + (c.type === 'supplier' ? 'Долг магазинов' : 'Долг поставщикам') + '</span><span>' + (debt ? '<b>' + fmtMoney(debt) + ' с</b>' : '0') + '</span></div></div>';
-  if (c.status === 'blocked' && c.block_reason) body += '<div class="lock" style="background:var(--red-bg);color:var(--red)">' + ic('i-lock') + 'Заблокирована: ' + esc(c.block_reason) + '</div>';
+  if (c.status === 'blocked' && c.block_reason) body += '<div class="lock" style="background:var(--red-bg);color:var(--red)">' + ic('i-lock') + (c.closed_at ? 'Закрыта ' + fmtDate(c.closed_at) + ': аккаунт владельца удалён. Он может зарегистрироваться заново.' : 'Заблокирована: ' + esc(c.block_reason)) + '</div>';
   body += '<div class="sec"><h4>Аккаунты</h4>' + (staff.length ? '<div class="list">' + staff.map(u => '<div><span class="grow cell2"><b>' + esc(u.name) + '</b><span>' + ROLE[u.role] + ', ' + (u.last_login ? 'вход ' + fmtAgo(u.last_login) : 'ещё не входил') + '</span></span>' + (u.blocked ? tag('Заблокирован', 'red') : '') + '</div>').join('') + '</div>' : '<span class="muted small">Нет аккаунтов</span>') + '</div>';
   if (c.status === 'pending') body += '<div class="sec"><h4>Проверка</h4><div class="list"><div>' + ic('i-check', ' style="color:var(--green)"') + '<span class="grow">ИНН из 14 цифр: проверьте в базе налоговой</span></div><div>' + ic('i-check', ' style="color:var(--green)"') + '<span class="grow">Позвоните по телефону, подтвердите заявку и адрес</span></div></div></div>';
   let foot = '';
   if (c.status === 'pending') foot = '<button class="btn" id="d-ok">' + ic('i-check') + 'Подтвердить</button><button class="btn red ghost" id="d-no">Отклонить</button>';
   if (c.status === 'active') foot = '<button class="btn red ghost" id="d-block">Заблокировать</button>';
-  if (c.status === 'blocked') foot = '<button class="btn ghost" id="d-unblock">Разблокировать</button>';
+  if (c.status === 'blocked' && !c.closed_at) foot = '<button class="btn ghost" id="d-unblock">Разблокировать</button>';
   drawer(head, body, foot);
 
   const set = (data, okText) => act(() => pb.collection('companies').update(id, data), okText).then(r => { if (r) { rerender(); openCompany(id); } return r; });

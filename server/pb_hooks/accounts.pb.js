@@ -49,20 +49,38 @@ onRecordEnrich((e) => {
   e.next();
 }, "users");
 
-// Аккаунт удаляют: отметки о принятии документов остаются как доказательство договора (хранить 3 года). Связь с аккаунтом
-// PocketBase очистит сам, поэтому кто принимал — имя, телефон, компания — записываем в саму отметку.
+// Аккаунт удаляют.
+// Отметки о принятии документов остаются как доказательство договора (хранить 3 года). Связь с аккаунтом PocketBase очистит
+// сам, поэтому кто принимал — имя, телефон, компания — записываем в саму отметку.
+// Компания владельца закрывается: товары уходят из каталога, новые заказы ей не отправить, её доставщики не войдут, ИНН
+// свободен для новой регистрации. Пока есть незавершённые заказы, аккаунт не удалить: вторая сторона осталась бы без ответа.
 onRecordDelete((e) => {
   const app = e.app;
-  app.runInTransaction((tx) => {
-    e.app = tx;
-    const u = e.record;
-    for (const a of tx.findRecordsByFilter("document_acceptances", "user = {:u}", "", 0, 0, { u: u.id })) {
-      a.load({ user_name: u.getString("name"), user_phone: u.getString("phone"), company: u.getString("company"), user_deleted: new DateTime() });
-      tx.save(a);
-    }
-    e.next();
-  });
-  e.app = app;
+  try {
+    app.runInTransaction((tx) => {
+      e.app = tx;
+      const u = e.record, companyId = u.getString("role") === "courier" ? "" : u.getString("company");
+      if (companyId) {
+        const open = tx.findRecordsByFilter("orders", "(shop = {:c} || supplier = {:c}) && (status = 'new' || status = 'in_work')", "number", 10, 0, { c: companyId });
+        if (open.length) {
+          const z = require(`${__hooks}/lib/zakup.js`);
+          throw new BadRequestError("Сначала завершите или отмените заказы: № " + open.map((o) => z.orderNumberText(o.getInt("number"))).join(", ") + ".");
+        }
+      }
+      for (const a of tx.findRecordsByFilter("document_acceptances", "user = {:u}", "", 0, 0, { u: u.id })) {
+        a.load({ user_name: u.getString("name"), user_phone: u.getString("phone"), company: u.getString("company"), user_deleted: new DateTime() });
+        tx.save(a);
+      }
+      e.next();
+      if (companyId) {
+        const c = tx.findRecordById("companies", companyId);
+        c.load({ status: "blocked", block_reason: "Аккаунт удалён", closed_at: new DateTime() });
+        tx.save(c);
+      }
+    });
+  } finally {
+    e.app = app;
+  }
 }, "users");
 
 // Последний вход.
@@ -84,6 +102,7 @@ onRecordCreateRequest((e) => {
   } else if (!e.record.getString("status")) {
     e.record.set("status", "pending");
   }
+  e.record.set("closed_at", "");
   if (e.record.getString("type") === "shop") {
     e.record.set("delivery_days", 0);
     e.record.set("payment_defer_days", 0);
@@ -114,6 +133,13 @@ onRecordEnrich((e) => {
 onRecordUpdateRequest((e) => {
   const z = require(`${__hooks}/lib/zakup.js`);
   const r = e.record;
+  // Закрытую компанию (аккаунт владельца удалён) не открыть: у неё нет владельца, а ИНН мог занять новый аккаунт.
+  if (!e.hasSuperuserAuth()) {
+    r.set("closed_at", r.original().get("closed_at"));
+    if (r.getString("closed_at") && r.getString("status") !== "blocked") {
+      throw new BadRequestError("Аккаунт этой компании удалён. Владелец может зарегистрироваться заново.");
+    }
+  }
   if (r.getString("type") === "shop") r.set("payment_defer_days", 0);
   else if (r.getInt("payment_defer_days") !== r.original().getInt("payment_defer_days")) z.checkDeferDays(r, false);
   e.next();

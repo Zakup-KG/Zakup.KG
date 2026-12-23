@@ -66,13 +66,79 @@ function round2(n) {
   return Math.round(n * 100) / 100;
 }
 
-function recalcOrderTotal(app, orderId) {
+function recalcOrderTotal(app, orderId, skipItem, removed) {
   const order = app.findRecordById("orders", orderId);
   const items = app.findRecordsByFilter("order_items", "order = {:o}", "", 0, 0, { o: orderId });
   let total = 0;
-  for (const it of items) total += it.getFloat("price") * it.getFloat("qty");
+  for (const it of items) if (it.id !== skipItem) total += it.getFloat("price") * it.getFloat("qty");
   order.set("total", round2(total));
+  if (removed) {
+    const all = (order.getString("removed_items") ? order.getString("removed_items") + ", " : "") + removed;
+    order.set("removed_items", all.length > 2000 ? all.slice(0, 1999) + "…" : all);
+  }
   app.save(order);
+}
+
+// Строку сейчас уберут: сумма заказа без неё, а в заказе запись, чего не будет.
+function dropOrderItem(app, item) {
+  recalcOrderTotal(app, item.getString("order"), item.id, item.getString("name") + " — " + qtyText(item.getFloat("qty"), item.getString("unit")));
+}
+
+function qtyText(n, unit) {
+  return String(round2(n)).replace(".", ",") + " " + unit;
+}
+
+// Дата поставки: от сегодня до 30 дней вперёд, день — по Бишкеку. Пустая при принятии заказа — сегодня.
+const DELIVERY_DAYS_MAX = 30;
+const bishkekDay = (ms) => Math.floor((ms + 6 * 3600e3) / 864e5);
+
+function todayNoon() {
+  return new Date(bishkekDay(Date.now()) * 864e5 + 6 * 3600e3).toISOString().replace("T", " ");
+}
+
+// Через сколько дней дата поставки; NaN — даты нет.
+const daysAhead = (value) => bishkekDay(new Date(String(value).replace(" ", "T")).getTime()) - bishkekDay(Date.now());
+
+function deliveryDateOk(value) {
+  const n = daysAhead(value);
+  return n >= 0 && n <= DELIVERY_DAYS_MAX;
+}
+
+function checkDeliveryDate(value) {
+  if (deliveryDateOk(value)) return;
+  throw new BadRequestError(daysAhead(value) > 0 ? "Дата поставки — не дальше " + DELIVERY_DAYS_MAX + " дней." : "Дата поставки уже прошла. Выберите сегодня или позже.");
+}
+
+// Заказ и его строки приходят одним пакетом: пустой заказ не отправить, в отправленный товар не дописать.
+// Вызывается до обработки пакета (onBatchRequest).
+function checkOrderBatch(e) {
+  const nameOf = (url) => {
+    const m = String(url).match(/^\/api\/collections\/([^/?]+)\/records\/?(\?|$)/);
+    if (!m) return "";
+    try { return e.app.findCachedCollectionByNameOrId(decodeURIComponent(m[1])).name; } catch (_) { return ""; }
+  };
+  const orders = {}, lines = [];
+  for (const q of e.batch) {
+    const method = String(q.method).toUpperCase();
+    if (method !== "POST" && method !== "PUT") continue;
+    const name = nameOf(q.url), body = q.body || {};
+    if (name === "orders") orders[String(body["id"] || "")] = 0;
+    if (name === "order_items") lines.push(String(body["order"] || ""));
+  }
+  for (const id of lines) {
+    if (!(id in orders)) throw new BadRequestError("В отправленный заказ нельзя добавить товар. Оформите новый заказ.");
+    orders[id]++;
+  }
+  for (const id in orders) {
+    if (!orders[id]) throw new BadRequestError("В заказе нет товаров.");
+  }
+}
+
+// Заказ и строки вне пакета создаёт только разработчик.
+function onlyInBatch(e) {
+  if (e.requestInfo().context !== "batch" && !e.hasSuperuserAuth()) {
+    throw new BadRequestError("Заказ отправляется вместе с товарами, одним запросом.");
+  }
 }
 
 function notify(app, data) {
@@ -236,6 +302,12 @@ function checkDocumentDate(app, r) {
 }
 
 module.exports = {
+  dropOrderItem,
+  todayNoon,
+  deliveryDateOk,
+  checkDeliveryDate,
+  checkOrderBatch,
+  onlyInBatch,
   checkDocumentDate,
   createDeliveryCode,
   deliveryCodeOk,
