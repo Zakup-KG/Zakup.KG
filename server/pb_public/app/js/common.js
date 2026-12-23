@@ -124,14 +124,16 @@ export function scanQR(hint) {
 
 // ---------- Накладная ----------
 export const hasInvoice = o => o.status === 'in_work' || o.status === 'delivered';
+// Доставщику сервер не отдаёт ИНН магазина: в его накладной этой строки нет.
+const innLine = c => (c.inn ? 'ИНН ' + esc(c.inn) + '<br>' : '');
 export function invoiceCard(o) {
   const s = shopOf(o), sup = supOf(o), list = items(o), sum = list.reduce((a, l) => a + lineSum(l), 0);
   return '<div class="inv"><span class="inv-glow" aria-hidden="true"></span>' +
     '<div class="between"><span class="inv-logo">' + esc(sup.name || '') + '</span><span class="xs muted">№ ' + orderNo(o.number) + '</span></div>' +
     '<div class="between" style="align-items:flex-end"><span class="inv-party"><span class="xs muted">' + dmy(o.accepted_at || o.created) + (o.delivery_date ? ', поставка ' + dm(o.delivery_date) : '') + '</span><span class="inv-h">Товарная накладная</span></span><span class="inv-sum">' + fmt(sum) + ' <small>сом</small></span></div>' +
     '<div class="divider" style="background:#E4E9E5"></div>' +
-    '<div class="inv-parties"><div class="inv-party"><span class="xs muted bold">Поставщик</span><span class="bold">' + esc(sup.name || '') + '</span><span class="xs muted">ИНН ' + esc(sup.inn || '') + '<br>' + esc(sup.address || '') + '</span></div>' +
-    '<div class="inv-party"><span class="xs muted bold">Получатель</span><span class="bold">' + esc(s.name || '') + '</span><span class="xs muted">ИНН ' + esc(s.inn || '') + '<br>' + esc(s.address || '') + '</span></div></div>' +
+    '<div class="inv-parties"><div class="inv-party"><span class="xs muted bold">Поставщик</span><span class="bold">' + esc(sup.name || '') + '</span><span class="xs muted">' + innLine(sup) + esc(sup.address || '') + '</span></div>' +
+    '<div class="inv-party"><span class="xs muted bold">Получатель</span><span class="bold">' + esc(s.name || '') + '</span><span class="xs muted">' + innLine(s) + esc(s.address || '') + '</span></div></div>' +
     '<table class="inv-t"><thead><tr><th>№</th><th>Наименование</th><th class="r">Кол-во</th><th class="r">Цена</th><th class="r">Сумма</th></tr></thead><tbody>' +
     list.map((l, k) => '<tr><td>' + (k + 1) + '</td><td>' + esc(l.name) + (l.volume_text ? ', ' + esc(l.volume_text) : '') + '</td><td class="r">' + qtyText(l) + '</td><td class="r">' + fmt(l.price) + '</td><td class="r">' + fmt(lineSum(l)) + '</td></tr>').join('') +
     '<tr class="tot"><td></td><td>Итого</td><td></td><td></td><td class="r">' + fmt(sum) + '</td></tr></tbody></table>' +

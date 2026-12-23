@@ -705,7 +705,8 @@ class InvoiceCard extends StatelessWidget {
     Widget party(String h, J c) => Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(tr(h), style: st(11, w: FontWeight.w700, c: mut)),
           Text('${c['name'] ?? ''}', style: st(13, w: FontWeight.w800)),
-          Text('${tr('ИНН')} ${c['inn'] ?? ''}\n${c['address'] ?? ''}', style: st(11, c: mut)),
+          // Доставщику сервер не отдаёт ИНН магазина
+          Text('${'${c['inn'] ?? ''}'.isEmpty ? '' : '${tr('ИНН')} ${c['inn']}\n'}${c['address'] ?? ''}', style: st(11, c: mut)),
         ]));
     TableRow row(List<String> c, {bool head = false, bool tot = false}) => TableRow(
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tot ? Colors.transparent : ln))),

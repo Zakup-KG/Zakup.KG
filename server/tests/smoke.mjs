@@ -261,6 +261,10 @@ const courierCos = await names(courierToken);
 ok(courierCos.includes("Магазин Ак-Жол") && !courierCos.includes("Хитрый магазин"), "доставщик видит магазин своего заказа и не видит чужие", courierCos);
 const courierOrder = await api("GET", `/api/collections/orders/records/${orderId}?expand=shop`, null, courierToken);
 ok(courierOrder.data?.expand?.shop?.name === "Магазин Ак-Жол", "в заказе у доставщика есть магазин: название, адрес, телефон", courierOrder.data?.expand);
+ok(!("inn" in courierOrder.data.expand.shop) && !("inn" in (await view("companies", shop.company.id, courierToken)).data), "ИНН магазина доставщик не получает");
+ok((await api("GET", "/api/collections/companies/records?filter=" + encodeURIComponent("inn ~ '1'"), null, courierToken)).status === 400, "подобрать ИНН фильтром доставщик не может");
+ok((await view("companies", sup.company.id, courierToken)).data.inn === sup.company.inn && (await view("companies", shop.company.id, sup.token)).data.inn === shop.company.inn,
+  "ИНН своей компании доставщик видит, поставщик видит ИНН магазина");
 
 console.log("Долги и отчёт");
 const debts = await list("debts", shop.token);
@@ -396,6 +400,27 @@ const docFile = await fetch(URL_ + "/api/files/legal_documents/" + doc.data.id +
 ok(docFile.status === 200, "файл документа скачивается без входа");
 const docAccept = await create("document_acceptances", { user: sup.user.id, document: doc.data.id }, sup.token);
 ok(docAccept.status === 200, "пользователь принимает новую версию");
+// Изменённый документ — не раньше чем через месяц; разработчик может поставить любую дату
+const inDays = (n) => new Date(Date.now() + n * 864e5).toISOString();
+const early = await uploadDoc({ kind: "offer", version: "e" + run, published_at: inDays(27) }, pdf, admin);
+ok(early.status === 400 && /за месяц/.test(early.data.message), "новая версия раньше чем через месяц не публикуется", early.data);
+const later = await uploadDoc({ kind: "offer", version: "l" + run, published_at: inDays(33) }, pdf, admin);
+ok(later.status === 200, "новая версия через месяц публикуется", later.data);
+ok((await update("legal_documents", later.data.id, { published_at: inDays(1) }, admin)).status === 400, "приблизить дату новой версии нельзя");
+ok((await uploadDoc({ kind: "privacy", version: "p" + run, published_at: inDays(0) }, pdf, admin)).status === 200, "первая версия документа действует сразу");
+
+// Удалили аккаунт — отметка о принятии документа остаётся вместе с тем, кто принимал
+const leaver = await register("shop", "17", "Уходящий магазин");
+const leaverAccept = await create("document_acceptances", { user: leaver.user.id, document: doc.data.id }, leaver.token);
+ok((await create("document_acceptances", { user: leaver.user.id, document: later.data.id, user_name: "Другой" }, leaver.token)).status >= 400, "имя в отметке пользователь не задаёт");
+const leaver2 = await register("shop", "18", "Второй уходящий");
+await create("document_acceptances", { user: leaver2.user.id, document: doc.data.id }, leaver2.token);
+ok((await api("DELETE", `/api/collections/users/records/${leaver.user.id}`, null, su)).status === 204, "аккаунт с принятыми документами удаляется");
+ok((await api("DELETE", `/api/collections/users/records/${leaver2.user.id}`, null, su)).status === 204, "второй аккаунт, принявший ту же версию, тоже");
+const kept = (await view("document_acceptances", leaverAccept.data.id, admin)).data;
+ok(kept.user === "" && kept.user_phone === leaver.phone && kept.user_name && kept.company === leaver.company.id && kept.document === doc.data.id && !!kept.user_deleted,
+  "после удаления аккаунта отметка хранит имя, телефон и компанию", kept);
+ok((await view("document_acceptances", leaverAccept.data.id, sup.token)).status === 404, "чужую отметку пользователь не видит");
 const log3 = await list("audit_log", admin);
 ok(log3.data.items.some((i) => i.action === "Опубликовал новую версию документа" && i.target === "Публичная оферта t" + run), "публикация документа в журнале");
 
@@ -442,6 +467,9 @@ const dash = await page("/_/");
 ok(dash.status === 200 && /<html/i.test(dash.text), "панель PocketBase /_/ открывается (не сжата дважды)", dash.text.slice(0, 80));
 const site = await page("/app/");
 ok(site.status === 200 && /<html/i.test(site.text) && site.enc === "gzip", "сайт /app/ сжат и читается", site.enc);
+const csp = (await fetch(URL_ + "/app/")).headers.get("content-security-policy") || "";
+ok(csp && !/https?:/.test(csp) && !/https:\/\/fonts\./.test(site.text + (await page("/admin/")).text), "сайт и админка ничего не загружают с чужих адресов", csp);
+ok((await fetch(URL_ + "/fonts/manrope-cyrillic.woff2")).status === 200, "шрифт сайта отдаёт свой сервер");
 const apiPage = await page("/api/health");
 ok(apiPage.status === 200 && JSON.parse(apiPage.text).code === 200, "ответ API сжат и читается");
 
@@ -506,8 +534,10 @@ if (process.env.ZAKUP_FIREBASE_KEY) {
 
   const tk = await create("support_tickets", { kind: "question", user: shop.user.id, subject: "Вопрос про push" }, shopT);
   await create("ticket_messages", { ticket: tk.data.id, admin: adminRec.id, text: "Ответ push" }, admin);
-  await until(() => forText("Новый ответ поддержки: Ответ push").length > 0);
-  ok(forText("Новый ответ поддержки: Ответ push").join() === "fid-shop-000001", "ответ поддержки приходит только автору");
+  const replyPush = "Новый ответ поддержки. Откройте приложение, чтобы прочитать";
+  await until(() => forText(replyPush).length > 0);
+  ok(forText(replyPush).join() === "fid-shop-000001", "ответ поддержки приходит только автору");
+  ok(!JSON.stringify(got).includes("Ответ push"), "текст ответа поддержки в Google не уходит");
 
   await reg("fid-shop-000001", supT);
   await cast("Проверка push 2");

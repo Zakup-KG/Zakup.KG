@@ -143,7 +143,7 @@
 | `notifications` | Уведомления |
 | `support_tickets`, `ticket_messages` | Поддержка, в том числе «Забыли пароль» |
 | `profile_change_requests` | Запросы на изменение данных компании |
-| `legal_documents`, `document_acceptances` | Документы и согласия с ними |
+| `legal_documents`, `document_acceptances` | Документы и согласия с ними (согласия остаются и после удаления аккаунта) |
 | `audit_log` | Журнал действий админов |
 | `broadcasts` | Рассылки |
 | `settings` | Переключатели: `accept_orders`, `urgent_orders`, `qr_delivery` |

@@ -49,6 +49,22 @@ onRecordEnrich((e) => {
   e.next();
 }, "users");
 
+// Аккаунт удаляют: отметки о принятии документов остаются как доказательство договора (хранить 3 года). Связь с аккаунтом
+// PocketBase очистит сам, поэтому кто принимал — имя, телефон, компания — записываем в саму отметку.
+onRecordDelete((e) => {
+  const app = e.app;
+  app.runInTransaction((tx) => {
+    e.app = tx;
+    const u = e.record;
+    for (const a of tx.findRecordsByFilter("document_acceptances", "user = {:u}", "", 0, 0, { u: u.id })) {
+      a.load({ user_name: u.getString("name"), user_phone: u.getString("phone"), company: u.getString("company"), user_deleted: new DateTime() });
+      tx.save(a);
+    }
+    e.next();
+  });
+  e.app = app;
+}, "users");
+
 // Последний вход.
 onRecordAuthRequest((e) => {
   e.record.set("last_login", new DateTime());
@@ -83,6 +99,15 @@ onRecordCreateRequest((e) => {
     user.set("company", e.record.id);
     e.app.save(user);
   }
+}, "companies");
+
+// Доставщику ИНН магазина не нужен: он видит название, адрес и телефон. ИНН своей компании — видит.
+onRecordEnrich((e) => {
+  const who = e.requestInfo ? e.requestInfo.auth : null;
+  if (who && who.collection().name === "users" && who.getString("role") === "courier" && who.getString("company") !== e.record.id) {
+    e.record.hide("inn");
+  }
+  e.next();
 }, "companies");
 
 // Срок отсрочки: у магазина его нет, у поставщика — от 1 до 90 дней.

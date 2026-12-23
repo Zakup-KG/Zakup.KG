@@ -14,14 +14,14 @@ onRecordAfterCreateSuccess((e) => {
   }
 }, "notifications");
 
-// Ответ поддержки → push автору обращения.
+// Ответ поддержки → push автору обращения. Без текста ответа: push идёт через Google, переписка туда не попадает.
 onRecordAfterCreateSuccess((e) => {
   e.next();
   try {
     const r = e.record;
     if (!r.getString("admin")) return;
     const user = e.app.findRecordById("support_tickets", r.getString("ticket")).getString("user");
-    if (user) require(`${__hooks}/lib/push.js`).enqueue(e.app, { user: user }, "Новый ответ поддержки: " + r.getString("text"), "");
+    if (user) require(`${__hooks}/lib/push.js`).enqueue(e.app, { user: user }, "Новый ответ поддержки. Откройте приложение, чтобы прочитать", "");
   } catch (err) {
     e.app.logger().warn("Push не поставлен в очередь", "error", String(err));
   }

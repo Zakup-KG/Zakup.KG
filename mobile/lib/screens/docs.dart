@@ -134,7 +134,7 @@ Future<Uint8List> invoicePdf(J o) async {
   pw.Widget party(String h, J c) => pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
         pw.Text(tr(h), style: st(8, b: true, c: mut)),
         pw.Text('${c['name'] ?? ''}', style: st(10, b: true)),
-        pw.Text('${tr('ИНН')} ${c['inn'] ?? ''}', style: st(8, c: mut)),
+        if ('${c['inn'] ?? ''}'.isNotEmpty) pw.Text('${tr('ИНН')} ${c['inn']}', style: st(8, c: mut)), // доставщику ИНН магазина не приходит
         pw.Text('${c['address'] ?? ''}', style: st(8, c: mut)),
       ]));
   pw.Widget sign(String h, String v) => pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [

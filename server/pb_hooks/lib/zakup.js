@@ -217,7 +217,26 @@ function deliveryCodeOk(app, orderId, code) {
   }
 }
 
+// Самый ранний день (по Бишкеку), с которого может действовать изменённый документ: полный месяц и не меньше 30 дней
+// после сегодняшнего. Так же считает админка (pb_public/admin/js/pages/documents.js).
+function earliestDocumentDay() {
+  const t = new Date(Date.now() + 6 * 3600e3);
+  const y = t.getUTCFullYear(), m = t.getUTCMonth(), d = t.getUTCDate();
+  return new Date(Math.max(Date.UTC(y, m + 1, d), Date.UTC(y, m, d + 30)) + 864e5);
+}
+
+function checkDocumentDate(app, r) {
+  const inForce = app.findRecordsByFilter("legal_documents", "kind = {:k} && id != {:id} && published_at <= @now", "", 1, 0, { k: r.getString("kind"), id: r.id });
+  if (!inForce.length) return; // первая версия
+  const day = earliestDocumentDay();
+  const at = new Date(r.getString("published_at").replace(" ", "T")).getTime();
+  if (!(at >= day.getTime() - 6 * 3600e3)) {
+    throw new BadRequestError("Новая версия вступает в силу не раньше " + dayMonth(day.toISOString()) + "." + day.getUTCFullYear() + ": пользователей предупреждают за месяц.");
+  }
+}
+
 module.exports = {
+  checkDocumentDate,
   createDeliveryCode,
   deliveryCodeOk,
   checkDeferDays,

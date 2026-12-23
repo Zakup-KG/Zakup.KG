@@ -41,5 +41,7 @@ routerUse((e) => {
   const q = e.request.url.query();
   const text = (q.get("filter") + " " + q.get("sort")).replace(/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/g, "''");
   if (/[A-Za-z_]\w*\s*\.\s*[A-Za-z_@]/.test(text)) throw new BadRequestError("Такой фильтр не поддерживается.");
+  // ИНН доставщику не отдаётся (accounts.pb.js), поэтому и подобрать его фильтром нельзя.
+  if (e.auth && e.auth.getString("role") === "courier" && /\binn\b/i.test(text)) throw new BadRequestError("Такой фильтр не поддерживается.");
   return e.next();
 });
