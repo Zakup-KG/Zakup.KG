@@ -4,11 +4,17 @@
 // Заказ со строками отправляется одним пакетным запросом (POST /api/batch):
 // сначала заказ, потом строки. Либо сохраняется всё, либо ничего.
 
+onBatchRequest((e) => {
+  require(`${__hooks}/lib/zakup.js`).checkOrderBatch(e);
+  return e.next();
+});
+
 // ---------- Новый заказ ----------
 onRecordCreateRequest((e) => {
   const z = require(`${__hooks}/lib/zakup.js`);
   const r = e.record;
 
+  z.onlyInBatch(e);
   if (!z.setting(e.app, "accept_orders")) {
     throw new BadRequestError("Приём заказов сейчас выключен.");
   }
@@ -41,6 +47,10 @@ onRecordCreateRequest((e) => {
   r.set("courier_name", "");
   r.set("reject_reason", "");
   r.set("reject_comment", "");
+  r.set("removed_items", "");
+  // Желаемая дата бывает только у срочного заказа и не раньше сегодняшнего дня.
+  if (!r.getBool("urgent")) r.set("wanted_date", "");
+  else if (!z.deliveryDateOk(r.getString("wanted_date"))) r.set("wanted_date", z.todayNoon());
 
   e.next();
 
@@ -74,10 +84,11 @@ onRecordUpdateRequest((e) => {
   const changed = (f) => String(r.get(f)) !== String(old.get(f));
 
   // Эти поля ставит только сервер (ниже): значения из запроса не принимаются.
-  for (const f of ["courier_name", "accepted_at", "delivered_at", "paid_at", "defer_days"]) r.set(f, old.get(f));
+  for (const f of ["courier_name", "accepted_at", "delivered_at", "paid_at", "defer_days", "removed_items"]) r.set(f, old.get(f));
   // Дата поставки — только при принятии заказа или у заказа в работе; причина отказа — только при отказе.
-  if (changed("delivery_date") && to !== "in_work") {
-    throw new BadRequestError("Дату поставки можно указать только при принятии заказа или у заказа в работе.");
+  if (changed("delivery_date")) {
+    if (to !== "in_work") throw new BadRequestError("Дату поставки можно указать только при принятии заказа или у заказа в работе.");
+    if (from === "in_work") z.checkDeliveryDate(r.getString("delivery_date"));
   }
   if ((changed("reject_reason") || changed("reject_comment")) && !(to === "rejected" && from !== "rejected")) {
     throw new BadRequestError("Причину отказа можно указать только при отказе.");
@@ -119,7 +130,14 @@ onRecordUpdateRequest((e) => {
     if (z.NEXT_STATUS[from].indexOf(to) === -1 && !(adminCancel && from === "in_work")) {
       throw new BadRequestError("Статус заказа нельзя сменить с «" + from + "» на «" + to + "».");
     }
-    if (to === "in_work") r.set("accepted_at", new DateTime());
+    if (to === "in_work") {
+      if (!e.app.countRecords("order_items", $dbx.exp("[[order]] = {:o}", { o: r.id }))) {
+        throw new BadRequestError("В заказе не осталось товаров. Отклоните его.");
+      }
+      if (!r.getString("delivery_date")) r.set("delivery_date", z.todayNoon());
+      z.checkDeliveryDate(r.getString("delivery_date"));
+      r.set("accepted_at", new DateTime());
+    }
     if (to === "delivered") r.set("delivered_at", new DateTime());
     if (to === "rejected" && !r.getString("reject_reason") && !(adminCancel && r.getString("reject_comment").trim())) {
       throw new BadRequestError("Укажите причину отказа.");
@@ -153,13 +171,31 @@ onRecordUpdateRequest((e) => {
     }
   }
 
-  e.next();
+  // Два запроса сразу (двойное нажатие, поставщик и админ одновременно): второй увидит, что заказ уже изменился.
+  const app = e.app;
+  try {
+    app.runInTransaction((tx) => {
+      const now = tx.findRecordById("orders", r.id);
+      if (now.getString("status") !== from || now.getBool("paid") !== old.getBool("paid")) {
+        throw new BadRequestError("Заказ уже изменился. Откройте его ещё раз.");
+      }
+      e.app = tx;
+      e.next();
+    });
+  } finally {
+    e.app = app;
+  }
 
   const num = z.orderNumberText(r.getInt("number"));
   const shopId = r.getString("shop");
   const supplierId = r.getString("supplier");
   if (from !== to) {
-    if (to === "in_work") z.notify(e.app, { company: shopId, kind: "accepted", text: "Заказ № " + num + " принят", from_company: supplierId, order: r.id });
+    if (to === "in_work") {
+      const gone = r.getString("removed_items");
+      const text = "Заказ № " + num + " принят" + (gone
+        ? ". Нет в наличии: " + (gone.length > 300 ? gone.slice(0, 299) + "…" : gone) + ". Сумма: " + String(r.getFloat("total")).replace(".", ",") + " с" : "");
+      z.notify(e.app, { company: shopId, kind: "accepted", text: text, from_company: supplierId, order: r.id });
+    }
     if (to === "rejected" && adminCancel) {
       const text = "Заказ № " + num + " отменён Zakup.KG: " + r.getString("reject_comment");
       z.notify(e.app, { company: shopId, kind: "rejected", text: text, from_company: supplierId, order: r.id });
@@ -200,6 +236,7 @@ onRecordCreateRequest((e) => {
   const z = require(`${__hooks}/lib/zakup.js`);
   const r = e.record;
 
+  z.onlyInBatch(e);
   const order = e.app.findRecordById("orders", r.getString("order"));
   if (order.getString("status") !== "new") {
     throw new BadRequestError("В заказ, который уже в работе, нельзя добавить товар.");
@@ -218,6 +255,13 @@ onRecordCreateRequest((e) => {
     throw new BadRequestError("Количество должно быть целым.");
   }
 
+  // Приложение присылает цену, которую видел магазин. Поставщик успел её поменять — заказ не уходит молча по новой.
+  const seen = (e.requestInfo().body || {})["price"];
+  if (seen !== undefined && seen !== null && Number(seen) !== product.getFloat("price")) {
+    const som = (n) => String(n).replace(".", ",") + " с";
+    throw new BadRequestError("Цена «" + product.getString("name") + "» изменилась: было " + som(Number(seen)) + ", стало " + som(product.getFloat("price")) + ". Проверьте корзину и отправьте ещё раз.");
+  }
+
   // Название, цена и единица — из товара на сервере, а не из приложения.
   r.set("name", product.getString("name"));
   r.set("price", product.getFloat("price"));
@@ -231,10 +275,18 @@ onRecordCreateRequest((e) => {
   z.recalcOrderTotal(e.app, order.id);
 }, "order_items");
 
-// Поставщик убрал строку — сумма пересчитывается.
+// Поставщик убрал товар, которого нет (только до принятия): сумма пересчитывается, а что убрано — остаётся в заказе.
+// Заказ меняем до e.next(): в пакете следующий запрос («принять заказ») выполняется внутри него и должен видеть новую сумму.
 onRecordDeleteRequest((e) => {
   const z = require(`${__hooks}/lib/zakup.js`);
-  const orderId = e.record.getString("order");
-  e.next();
-  z.recalcOrderTotal(e.app, orderId);
+  const app = e.app;
+  try {
+    app.runInTransaction((tx) => {
+      e.app = tx;
+      z.dropOrderItem(tx, e.record);
+      e.next();
+    });
+  } finally {
+    e.app = app;
+  }
 }, "order_items");

@@ -21,6 +21,9 @@ routerUse((e) => {
   return e.next();
 });
 
+// Прежняя веб-версия приложения удалена: по старой ссылке открывается сайт.
+routerAdd("GET", "/mobile/{path...}", (e) => e.redirect(302, "/app/"));
+
 // Сайт и админка: браузер выполняет только наши скрипты и никуда, кроме этого сервера, данные не отправляет. Если в
 // названии товара или в сообщении окажется вредный код, он не запустится. Ещё сайт нельзя встроить в чужую страницу.
 routerUse((e) => {
@@ -41,5 +44,7 @@ routerUse((e) => {
   const q = e.request.url.query();
   const text = (q.get("filter") + " " + q.get("sort")).replace(/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/g, "''");
   if (/[A-Za-z_]\w*\s*\.\s*[A-Za-z_@]/.test(text)) throw new BadRequestError("Такой фильтр не поддерживается.");
+  // ИНН доставщику не отдаётся (accounts.pb.js), поэтому и подобрать его фильтром нельзя.
+  if (e.auth && e.auth.getString("role") === "courier" && /\binn\b/i.test(text)) throw new BadRequestError("Такой фильтр не поддерживается.");
   return e.next();
 });

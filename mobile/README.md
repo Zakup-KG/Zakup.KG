@@ -62,8 +62,8 @@ base64 -w0 zakup-release.jks > zakup-release.b64
 
 ## Как попробовать
 
-**В браузере на компьютере.** Веб-версия лежит в `server/pb_public/mobile/` и открывается на том же сервере:
-`http://127.0.0.1:8090/mobile/`. Адрес сервера вводить не нужно.
+**В браузере на компьютере.** Откройте сайт `http://127.0.0.1:8090/app/`: в нём те же функции. Само приложение в браузере —
+только для разработки: `flutter run -d chrome`.
 
 **На телефоне.** Файлы собирает GitHub (Actions → «Приложение Zakup.KG») и выкладывает в Releases:
 `mobile-latest` для main, `mobile-test` для других веток.
@@ -88,7 +88,6 @@ cd mobile
 flutter pub get
 flutter run                 # телефон или эмулятор
 flutter test                # проверка форматов, дат и перевода
-bash tool/build_web.sh      # веб-версия в server/pb_public/mobile
 node tool/gen_i18n.mjs      # перенести кыргызский словарь сайта в lib/i18n_ky.dart
 ```
 
@@ -101,5 +100,5 @@ Flutter 3.50.1. Материальные виджеты подключены п�
 - `lib/screens/` — `auth.dart` (вход и регистрация), `home.dart` (меню по роли), `shop.dart`, `supplier.dart`,
   `courier.dart`, `common.dart` (профиль, уведомления, долги, накладные, поддержка, настройки).
 
-Android: в манифесте разрешена связь по http (`usesCleartextTraffic`), потому что сервер в локальной сети без https.
-iPhone: то же в `Info.plist` (`NSAppTransportSecurity`). Для магазина приложений перед выпуском нужен сервер с https.
+Android: http разрешён только в сборках для разработки (`src/debug` и `src/profile`), в выпуске — только https.
+iPhone: http разрешён только к адресам локальной сети (`NSAllowsLocalNetworking` в `Info.plist`).

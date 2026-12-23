@@ -147,6 +147,7 @@ let toastT;
 export function toast(text, bad) {
   $('#toast-text').textContent = text;
   $('#toast').classList.toggle('bad', !!bad);
+  $('#toast use').setAttribute('href', bad ? '#i-x' : '#i-check');
   $('#toast').classList.add('show'); clearTimeout(toastT);
   toastT = setTimeout(() => $('#toast').classList.remove('show'), bad ? 4200 : 2600);
 }

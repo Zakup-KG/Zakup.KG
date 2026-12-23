@@ -393,6 +393,8 @@ class CartScreen extends StatefulWidget {
 
 class _CartScreenState extends State<CartScreen> {
   bool sending = false;
+  // Цены, которые магазин видит в корзине: с ними уходит заказ, и сервер не примет его по другой цене.
+  final seenPrice = <String, num>{};
 
   // Обновить цены и наличие: товар мог закончиться или подорожать
   Future<bool> load() async {
@@ -433,7 +435,7 @@ class _CartScreenState extends State<CartScreen> {
         final b = pb.createBatch();
         b.collection('orders').create(body: {'id': id, 'shop': app.co!['id'], 'supplier': e.key, 'urgent': urgent, 'payment': app.payMode, 'wanted_date': urgent ? dateValue(todayISO()) : ''});
         for (final c in rows) {
-          b.collection('order_items').create(body: {'order': id, 'product': c.pid, 'qty': c.q});
+          b.collection('order_items').create(body: {'order': id, 'product': c.pid, 'qty': c.q, 'price': seenPrice[c.pid] ?? numOf(app.prod[c.pid]!['price'])});
         }
         await b.send();
         made.add(id);
@@ -444,7 +446,10 @@ class _CartScreenState extends State<CartScreen> {
       }
     }
     app.saveCart();
-    if (failed.isNotEmpty) toast('${tr('Не отправлено')}: ${failed.join('; ')}', bad: true);
+    if (failed.isNotEmpty) {
+      toast('${tr('Не отправлено')}: ${failed.join('; ')}', bad: true);
+      tickOf('cart').value++; // показать новые цены и наличие
+    }
     if (made.isNotEmpty) {
       var nums = <String>[];
       try {
@@ -523,6 +528,7 @@ class _CartScreenState extends State<CartScreen> {
   Widget _row(BuildContext context, CartItem c, Zk z) {
     final p = app.prod[c.pid] ?? {'name': 'Товар', 'price': 0, 'pack_type': 'piece'};
     final off = !ok(c);
+    seenPrice[c.pid] = numOf(p['price']);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Column(children: [

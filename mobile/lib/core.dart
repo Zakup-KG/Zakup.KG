@@ -147,6 +147,11 @@ String errText(Object? err) {
           if (v['code'] == 'validation_not_unique') return tr(_notUnique[k] ?? '${_field[k] ?? k}: уже занято');
           if (k == 'inn' && '${v['code']}'.startsWith('validation_')) return tr('ИНН: нужно 14 цифр');
           if (v['code'] == 'validation_required') return '${tr(_field[k] ?? k)}: ${tr('заполните поле')}';
+          // Пакетный запрос: ответ первого неудачного запроса лежит внутри
+          final inner = k == 'requests' && v.values.isNotEmpty ? v.values.first : null;
+          if (inner is Map && inner['response'] is Map) {
+            return errText(ClientException(statusCode: err.statusCode, response: Map<String, dynamic>.from(inner['response'] as Map)));
+          }
           if (v['message'] != null) return '${_field[k] != null ? '${tr(_field[k]!)}: ' : ''}${v['message']}';
         }
       }
@@ -156,7 +161,7 @@ String errText(Object? err) {
     if (m.startsWith("The requested resource wasn't found")) return tr('Запись не найдена');
     if (m.startsWith('Something went wrong')) return tr('Ошибка на сервере, попробуйте ещё раз');
     if (m.startsWith('Failed to authenticate')) return tr('Неверный номер или пароль');
-    return m.isEmpty ? tr('Ошибка') : m;
+    return m.isEmpty ? tr('Ошибка') : tr(m);
   }
   final s = err.toString();
   return s.startsWith('Exception: ') ? s.substring(11) : s;

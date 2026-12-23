@@ -188,7 +188,7 @@ const orderId = ("o" + run + Math.random().toString(36).slice(2) + "000000000000
 const batch = await api("POST", "/api/batch", {
   requests: [
     { method: "POST", url: "/api/collections/orders/records", body: { id: orderId, shop: shop.company.id, supplier: sup.company.id, total: 1, status: "delivered", payment: "defer", defer_days: 99 } },
-    { method: "POST", url: "/api/collections/order_items/records", body: { order: orderId, product: milk.data.id, qty: 2, price: 1 } },
+    { method: "POST", url: "/api/collections/order_items/records", body: { order: orderId, product: milk.data.id, qty: 2, price: 960 } },
     { method: "POST", url: "/api/collections/order_items/records", body: { order: orderId, product: kefir.data.id, qty: 10 } },
   ],
 }, shop.token);
@@ -206,14 +206,28 @@ let order = (await api("GET", `/api/collections/orders/records/${orderId}`, null
 ok(order.status === "new", "статус ставит сервер");
 ok(order.total === 960 * 2 + 85 * 10, "сумма считается по ценам из базы, а не из приложения", order.total);
 ok(order.number > 0, "номер заказа поставлен сервером", order.number);
-const huge = await create("order_items", { order: orderId, product: kefir.data.id, qty: 100001 }, shop.token);
-ok(huge.status >= 400, "больше 100 000 единиц в строке не заказать");
-const goneItem = await create("order_items", { order: orderId, product: gone.data.id, qty: 1 }, shop.token);
-ok(goneItem.status >= 400, "товар не в наличии заказать нельзя");
+const newId = () => ("z" + run + Math.random().toString(36).slice(2) + "000000000000000").slice(0, 15);
+const inDay = (n) => new Date(Date.now() + n * 864e5).toISOString();
+// Заказ одним пакетом: строки — [товар, количество, цена, которую видел магазин]
+const tryOrder = async (lines, token = shop.token, supplier = sup.company.id, id = newId(), shopId = shop.company.id) => ({ id, ...(await api("POST", "/api/batch", { requests: [
+  { method: "POST", url: "/api/collections/orders/records", body: { id, shop: shopId, supplier } },
+  ...lines.map(([product, qty, price]) => ({ method: "POST", url: "/api/collections/order_items/records", body: { order: id, product, qty, price } })),
+] }, token)) });
+const why = (r) => JSON.stringify(r.data);
+ok((await tryOrder([[kefir.data.id, 100001]])).status === 400, "больше 100 000 единиц в строке не заказать");
+ok(/нет в каталоге/.test(why(await tryOrder([[gone.data.id, 1]]))), "товар не в наличии заказать нельзя");
+ok(/В заказе нет товаров/.test(why(await tryOrder([]))), "пустой заказ не отправить");
+ok((await create("orders", { shop: shop.company.id, supplier: sup.company.id }, shop.token)).status === 400, "заказ без пакета с товарами не принимается");
+ok((await create("order_items", { order: orderId, product: kefir.data.id, qty: 1 }, shop.token)).status === 400 &&
+  (await api("POST", "/api/batch", { requests: [{ method: "POST", url: "/api/collections/order_items/records", body: { order: orderId, product: kefir.data.id, qty: 1 } }] }, shop.token)).status === 400,
+  "в отправленный заказ товар не дописать");
+const stale = await tryOrder([[kefir.data.id, 1, 80]]);
+ok(stale.status === 400 && /изменилась: было 80 с, стало 85 с/.test(why(stale)), "цена изменилась — заказ не уходит молча по новой", stale.data);
+ok((await list("orders", shop.token)).data.items.length === 1, "после отклонённых попыток заказов не прибавилось");
 
 const badStatus = await update("orders", orderId, { status: "delivered" }, sup.token);
 ok(badStatus.status >= 400, "нельзя перескочить из «новый» в «доставлен»");
-const accept = await update("orders", orderId, { status: "in_work", courier: courier.data.id, delivery_date: "2026-12-02 00:00:00.000Z" }, sup.token);
+const accept = await update("orders", orderId, { status: "in_work", courier: courier.data.id, delivery_date: inDay(1) }, sup.token);
 ok(accept.status === 200 && accept.data.courier_name === "Азамат" && accept.data.accepted_at, "поставщик принял и назначил доставщика", accept.data);
 
 const shopSeesUsers = await list("users", shop.token);
@@ -261,6 +275,10 @@ const courierCos = await names(courierToken);
 ok(courierCos.includes("Магазин Ак-Жол") && !courierCos.includes("Хитрый магазин"), "доставщик видит магазин своего заказа и не видит чужие", courierCos);
 const courierOrder = await api("GET", `/api/collections/orders/records/${orderId}?expand=shop`, null, courierToken);
 ok(courierOrder.data?.expand?.shop?.name === "Магазин Ак-Жол", "в заказе у доставщика есть магазин: название, адрес, телефон", courierOrder.data?.expand);
+ok(!("inn" in courierOrder.data.expand.shop) && !("inn" in (await view("companies", shop.company.id, courierToken)).data), "ИНН магазина доставщик не получает");
+ok((await api("GET", "/api/collections/companies/records?filter=" + encodeURIComponent("inn ~ '1'"), null, courierToken)).status === 400, "подобрать ИНН фильтром доставщик не может");
+ok((await view("companies", sup.company.id, courierToken)).data.inn === sup.company.inn && (await view("companies", shop.company.id, sup.token)).data.inn === shop.company.inn,
+  "ИНН своей компании доставщик видит, поставщик видит ИНН магазина");
 
 console.log("Долги и отчёт");
 const debts = await list("debts", shop.token);
@@ -283,7 +301,7 @@ async function placeOrder(payment) {
   ] }, shop.token);
   return r.status === 200 ? id : null;
 }
-const acceptBy = (id, courierId) => update("orders", id, { status: "in_work", courier: courierId, delivery_date: "2026-12-03 06:00:00.000Z" }, sup.token);
+const acceptBy = (id, courierId) => update("orders", id, { status: "in_work", courier: courierId, delivery_date: inDay(1) }, sup.token);
 
 const nowId = await placeOrder("now");
 await acceptBy(nowId, courier.data.id);
@@ -291,10 +309,41 @@ const nowDone = await update("orders", nowId, { status: "delivered", delivery_co
 ok(nowDone.status === 200 && nowDone.data.paid === true && !!nowDone.data.paid_at, "заказ «сразу» после доставки сам отмечен оплаченным", nowDone.data);
 const lateDefer = await update("orders", nowId, { payment: "defer" }, courierToken);
 ok(lateDefer.status >= 400, "отсрочку после доставки не поставить");
-const lateDate = await update("orders", nowId, { delivery_date: "2026-12-09 06:00:00.000Z" }, sup.token);
+const lateDate = await update("orders", nowId, { delivery_date: inDay(5) }, sup.token);
 ok(lateDate.status >= 400, "дату поставки у доставленного заказа не поменять");
 const lateComment = await update("orders", nowId, { reject_comment: "задним числом" }, sup.token);
 ok(lateComment.status >= 400, "причину отказа без отказа не написать");
+
+console.log("Правила заказа");
+const cut = await tryOrder([[milk.data.id, 2], [kefir.data.id, 4]]);
+const cutLines = (await list("order_items", sup.token, `&filter=order='${cut.id}'`)).data.items;
+const lineOf = (p) => cutLines.find((l) => l.product === p.data.id).id;
+for (const [d, text] of [[inDay(-3), "прошедшую"], [inDay(45), "дальше 30 дней"]]) {
+  ok((await update("orders", cut.id, { status: "in_work", courier: courier.data.id, delivery_date: d }, sup.token)).status === 400, "дату поставки " + text + " не указать");
+}
+const cutBatch = await api("POST", "/api/batch", { requests: [
+  { method: "DELETE", url: "/api/collections/order_items/records/" + lineOf(kefir) },
+  { method: "PATCH", url: "/api/collections/orders/records/" + cut.id, body: { status: "in_work", courier: courier.data.id, delivery_date: inDay(1), removed_items: "подделка" } },
+] }, sup.token);
+const cutOrder = (await view("orders", cut.id, shop.token)).data;
+ok(cutBatch.status === 200 && cutBatch.data[1].body.total === 1920 && cutOrder.total === 1920 && cutOrder.removed_items === "Кефир — 4 шт", "поставщик убрал товар до принятия, в заказе видно какой", cutOrder);
+ok((await list("notifications", shop.token)).data.items.some((n) => /принят\. Нет в наличии: Кефир — 4 шт\. Сумма: 1920 с/.test(n.text)), "магазин узнал, чего не будет, из уведомления", (await list("notifications", shop.token)).data.items.filter((n) => n.order === cut.id).map((n) => n.text));
+ok((await api("DELETE", "/api/collections/order_items/records/" + lineOf(milk), null, sup.token)).status >= 400, "из принятого заказа товар не убрать");
+ok((await api("DELETE", "/api/collections/order_items/records/" + lineOf(milk), null, admin)).status >= 400 && (await update("order_items", lineOf(milk), { price: 1 }, admin)).status >= 400,
+  "сотрудник Zakup.KG строки заказа не меняет");
+ok((await update("orders", cut.id, { delivery_date: inDay(400) }, sup.token)).status === 400 && (await update("orders", cut.id, { delivery_date: inDay(2) }, sup.token)).status === 200,
+  "дату поставки принятого заказа можно перенести, но не дальше 30 дней");
+const bare = await tryOrder([[kefir.data.id, 1]]);
+const bareLine = (await list("order_items", sup.token, `&filter=order='${bare.id}'`)).data.items[0].id;
+await api("DELETE", "/api/collections/order_items/records/" + bareLine, null, sup.token);
+ok(/не осталось товаров/.test(why(await update("orders", bare.id, { status: "in_work", courier: courier.data.id, delivery_date: inDay(1) }, sup.token))), "заказ без товаров не принять");
+const noDate = await tryOrder([[kefir.data.id, 1]]);
+const noDateDone = await update("orders", noDate.id, { status: "in_work", courier: courier.data.id }, sup.token);
+ok(noDateDone.status === 200 && Math.abs(new Date(noDateDone.data.delivery_date.replace(" ", "T")) - Date.now()) < 864e5, "принят без даты — поставка сегодня", noDateDone.data);
+const noDateCode = await codeOf(noDate.id);
+const taps = await Promise.all([1, 2, 3, 4].map(() => update("orders", noDate.id, { status: "delivered", delivery_code: noDateCode }, courierToken)));
+const tapNotes = (await list("notifications", shop.token)).data.items.filter((n) => n.order === noDate.id && n.kind === "delivered").length;
+ok(taps.filter((r) => r.status === 200).length === 1 && tapNotes === 1, "четыре нажатия «Доставлен» сразу — одна доставка и одно уведомление", [taps.map((r) => r.status), tapNotes]);
 
 const deferId = await placeOrder("defer");
 await acceptBy(deferId, courier.data.id);
@@ -370,8 +419,8 @@ const acceptOrders = settingsOff.data.items.find((s) => s.key === "accept_orders
 await update("settings", acceptOrders.id, { enabled: false }, admin);
 await update("users", shop.user.id, { blocked: false }, admin);
 const shopToken2 = await login("users", shop.phone, "pass12345");
-const closed = await create("orders", { shop: shop.company.id, supplier: sup.company.id }, shopToken2);
-ok(closed.status >= 400, "при выключенном приёме заказов заказ не принимается");
+const closed = await tryOrder([[kefir.data.id, 1]], shopToken2);
+ok(/Приём заказов сейчас выключен/.test(why(closed)), "при выключенном приёме заказов заказ не принимается");
 await update("settings", acceptOrders.id, { enabled: true }, admin);
 
 console.log("Документы");
@@ -396,6 +445,54 @@ const docFile = await fetch(URL_ + "/api/files/legal_documents/" + doc.data.id +
 ok(docFile.status === 200, "файл документа скачивается без входа");
 const docAccept = await create("document_acceptances", { user: sup.user.id, document: doc.data.id }, sup.token);
 ok(docAccept.status === 200, "пользователь принимает новую версию");
+// Изменённый документ — не раньше чем через месяц; разработчик может поставить любую дату
+const inDays = (n) => new Date(Date.now() + n * 864e5).toISOString();
+const early = await uploadDoc({ kind: "offer", version: "e" + run, published_at: inDays(27) }, pdf, admin);
+ok(early.status === 400 && /за месяц/.test(early.data.message), "новая версия раньше чем через месяц не публикуется", early.data);
+const later = await uploadDoc({ kind: "offer", version: "l" + run, published_at: inDays(33) }, pdf, admin);
+ok(later.status === 200, "новая версия через месяц публикуется", later.data);
+ok((await update("legal_documents", later.data.id, { published_at: inDays(1) }, admin)).status === 400, "приблизить дату новой версии нельзя");
+const swap = new FormData();
+swap.append("file", new Blob(["%PDF-1.4\n% другой текст\n%%EOF"], { type: "application/pdf" }), "swap.pdf");
+const swapped = await fetch(URL_ + "/api/collections/legal_documents/records/" + doc.data.id, { method: "PATCH", headers: { Authorization: admin }, body: swap });
+ok(swapped.status === 400 && (await view("legal_documents", doc.data.id, admin)).data.file === doc.data.file, "подменить файл опубликованного документа нельзя", swapped.status);
+ok((await update("legal_documents", doc.data.id, { version: "x" + run }, admin)).status === 400, "изменить номер опубликованной версии нельзя");
+ok((await uploadDoc({ kind: "privacy", version: "p" + run, published_at: inDays(0) }, pdf, admin)).status === 200, "первая версия документа действует сразу");
+
+// Удалили аккаунт — отметка о принятии документа остаётся вместе с тем, кто принимал
+const leaver = await register("shop", "17", "Уходящий магазин");
+const leaverAccept = await create("document_acceptances", { user: leaver.user.id, document: doc.data.id }, leaver.token);
+ok((await create("document_acceptances", { user: leaver.user.id, document: later.data.id, user_name: "Другой" }, leaver.token)).status >= 400, "имя в отметке пользователь не задаёт");
+const leaver2 = await register("shop", "18", "Второй уходящий");
+await create("document_acceptances", { user: leaver2.user.id, document: doc.data.id }, leaver2.token);
+ok((await api("DELETE", `/api/collections/users/records/${leaver.user.id}`, null, su)).status === 204, "аккаунт с принятыми документами удаляется");
+ok((await api("DELETE", `/api/collections/users/records/${leaver2.user.id}`, null, su)).status === 204, "второй аккаунт, принявший ту же версию, тоже");
+const kept = (await view("document_acceptances", leaverAccept.data.id, admin)).data;
+ok(kept.user === "" && kept.user_phone === leaver.phone && kept.user_name && kept.company === leaver.company.id && kept.document === doc.data.id && !!kept.user_deleted,
+  "после удаления аккаунта отметка хранит имя, телефон и компанию", kept);
+ok((await view("document_acceptances", leaverAccept.data.id, sup.token)).status === 404, "чужую отметку пользователь не видит");
+console.log("Удаление аккаунта");
+const byeSup = await register("supplier", "41", "Уходящий поставщик");
+await update("companies", byeSup.company.id, { status: "active" }, admin);
+const byeItem = await create("products", { supplier: byeSup.company.id, category: cats.data.items[0].id, name: "Последний товар", pack_type: "piece", price: 10, in_stock: true }, byeSup.token);
+const byeCourier = await create("users", { phone: phone("42"), name: "Его доставщик", role: "courier", password: "pass12345", passwordConfirm: "pass12345" }, byeSup.token);
+const byeShop = await register("shop", "43", "Магазин на прощание");
+await update("companies", byeShop.company.id, { status: "active" }, admin);
+const byeOrder = await tryOrder([[byeItem.data.id, 1, 10]], byeShop.token, byeSup.company.id, undefined, byeShop.company.id);
+const delUser = (id, token) => api("DELETE", `/api/collections/users/records/${id}`, null, token);
+const tooEarly = await delUser(byeSup.user.id, admin);
+ok(byeOrder.status === 200 && tooEarly.status === 400 && /Сначала завершите или отмените заказы: №/.test(tooEarly.data.message), "аккаунт с незавершённым заказом не удалить", tooEarly.data);
+await update("orders", byeOrder.id, { status: "rejected", reject_comment: "Закрываемся" }, admin);
+ok((await delUser(byeSup.user.id, admin)).status === 204, "после отмены заказа аккаунт удаляется");
+const byeCompany = (await view("companies", byeSup.company.id, admin)).data;
+ok(byeCompany.status === "blocked" && !!byeCompany.closed_at && byeCompany.block_reason === "Аккаунт удалён", "компания удалённого аккаунта закрыта", byeCompany);
+ok(!(await list("products", byeShop.token)).data.items.some((p) => p.id === byeItem.data.id) && !(await login("users", phone("42"), "pass12345")) && byeCourier.status === 200,
+  "её товаров нет в каталоге, её доставщик не входит");
+ok((await tryOrder([[byeItem.data.id, 1, 10]], byeShop.token, byeSup.company.id, undefined, byeShop.company.id)).status === 400, "заказ закрытой компании не отправить");
+ok((await update("companies", byeSup.company.id, { status: "active" }, admin)).status === 400, "закрытую компанию не открыть");
+const again = await register("supplier", "41", "Вернулся");
+ok(!!again.company?.id && again.company.inn === byeSup.company.inn && !again.company.closed_at, "владелец регистрируется заново с тем же номером и ИНН", again.company);
+ok((await create("companies", { type: "supplier", name: "Двойник", inn: again.company.inn, address: "Ош" }, (await register("shop", "41", "x")).token)).status >= 400, "занятый ИНН второй раз не зарегистрировать");
 const log3 = await list("audit_log", admin);
 ok(log3.data.items.some((i) => i.action === "Опубликовал новую версию документа" && i.target === "Публичная оферта t" + run), "публикация документа в журнале");
 
@@ -442,6 +539,11 @@ const dash = await page("/_/");
 ok(dash.status === 200 && /<html/i.test(dash.text), "панель PocketBase /_/ открывается (не сжата дважды)", dash.text.slice(0, 80));
 const site = await page("/app/");
 ok(site.status === 200 && /<html/i.test(site.text) && site.enc === "gzip", "сайт /app/ сжат и читается", site.enc);
+const csp = (await fetch(URL_ + "/app/")).headers.get("content-security-policy") || "";
+ok(csp && !/https?:/.test(csp) && !/https:\/\/fonts\./.test(site.text + (await page("/admin/")).text), "сайт и админка ничего не загружают с чужих адресов", csp);
+ok((await fetch(URL_ + "/fonts/manrope-cyrillic.woff2")).status === 200, "шрифт сайта отдаёт свой сервер");
+const oldWeb = await fetch(URL_ + "/mobile/index.html", { redirect: "manual" });
+ok(oldWeb.status === 302 && oldWeb.headers.get("location") === "/app/", "старая ссылка /mobile/ открывает сайт", oldWeb.status);
 const apiPage = await page("/api/health");
 ok(apiPage.status === 200 && JSON.parse(apiPage.text).code === 200, "ответ API сжат и читается");
 
@@ -506,8 +608,10 @@ if (process.env.ZAKUP_FIREBASE_KEY) {
 
   const tk = await create("support_tickets", { kind: "question", user: shop.user.id, subject: "Вопрос про push" }, shopT);
   await create("ticket_messages", { ticket: tk.data.id, admin: adminRec.id, text: "Ответ push" }, admin);
-  await until(() => forText("Новый ответ поддержки: Ответ push").length > 0);
-  ok(forText("Новый ответ поддержки: Ответ push").join() === "fid-shop-000001", "ответ поддержки приходит только автору");
+  const replyPush = "Новый ответ поддержки. Откройте приложение, чтобы прочитать";
+  await until(() => forText(replyPush).length > 0);
+  ok(forText(replyPush).join() === "fid-shop-000001", "ответ поддержки приходит только автору");
+  ok(!JSON.stringify(got).includes("Ответ push"), "текст ответа поддержки в Google не уходит");
 
   await reg("fid-shop-000001", supT);
   await cast("Проверка push 2");

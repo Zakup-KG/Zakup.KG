@@ -641,6 +641,18 @@ class ItemRows extends StatelessWidget {
             ]),
           ),
         ),
+      // Что поставщик убрал из заказа до принятия (записывает сервер)
+      if ('${order['removed_items'] ?? ''}'.isNotEmpty)
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(color: z.soft, borderRadius: BorderRadius.circular(12)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('Нет в наличии'), style: TextStyle(color: z.red, fontWeight: FontWeight.w700, fontSize: 13)),
+            Text('${order['removed_items']}', style: const TextStyle(fontSize: 13)),
+          ]),
+        ),
     ]);
   }
 }
@@ -705,7 +717,8 @@ class InvoiceCard extends StatelessWidget {
     Widget party(String h, J c) => Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(tr(h), style: st(11, w: FontWeight.w700, c: mut)),
           Text('${c['name'] ?? ''}', style: st(13, w: FontWeight.w800)),
-          Text('${tr('ИНН')} ${c['inn'] ?? ''}\n${c['address'] ?? ''}', style: st(11, c: mut)),
+          // Доставщику сервер не отдаёт ИНН магазина
+          Text('${'${c['inn'] ?? ''}'.isEmpty ? '' : '${tr('ИНН')} ${c['inn']}\n'}${c['address'] ?? ''}', style: st(11, c: mut)),
         ]));
     TableRow row(List<String> c, {bool head = false, bool tot = false}) => TableRow(
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tot ? Colors.transparent : ln))),

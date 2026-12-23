@@ -1,5 +1,6 @@
 // Проверка форматов и перевода, общих для всех экранов.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pocketbase/pocketbase.dart';
 import 'package:zakup_kg/core.dart';
 import 'package:zakup_kg/i18n.dart';
 import 'package:zakup_kg/screens/docs.dart';
@@ -10,6 +11,13 @@ void main() {
     expect(ph9('+996 500 99 16 20'), '500991620');
     expect(fmtPhone('+996500991620'), '+996 500 99 16 20');
     expect(orderNo(7), '0007');
+  });
+  test('ошибка пакетного запроса — понятным текстом', () {
+    final e = ClientException(statusCode: 400, response: {
+      'message': 'Batch transaction failed.',
+      'data': {'requests': {'1': {'code': 'batch_request_failed', 'message': 'Batch request failed.', 'response': {'status': 400, 'message': 'Цена «Кефир» изменилась', 'data': {}}}}},
+    });
+    expect(errText(e), 'Цена «Кефир» изменилась');
   });
   test('даты по Бишкеку', () {
     expect(isoOf('2026-12-01 20:00:00.000Z'), '2026-12-02');

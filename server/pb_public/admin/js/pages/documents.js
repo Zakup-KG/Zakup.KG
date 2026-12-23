@@ -24,6 +24,15 @@ function currentIds() {
   return cur;
 }
 
+// С какого дня может действовать новая версия. Первая — с сегодняшнего. Изменения — через полный месяц и не меньше 30 дней
+// (Цифровой кодекс, ст. 114); то же проверяет сервер (pb_hooks/lib/zakup.js, earliestDocumentDay).
+function minDate(kind) {
+  if (!docs.some(d => d.kind === kind && isPast(d))) return todayISO();
+  const [y, m, d] = todayISO().split('-').map(Number);
+  return new Date(Math.max(Date.UTC(y, m, d), Date.UTC(y, m - 1, d + 30)) + 864e5).toISOString().slice(0, 10);
+}
+const dayText = iso => iso.split('-').reverse().join('.');
+
 // Следующий номер версии: v1.2 → v1.3, 3 → 4. Без версий — v1.0.
 function nextVersion(kind) {
   const last = docs.find(d => d.kind === kind);
@@ -36,7 +45,7 @@ export async function loadDocs() {
   docs = await pb.collection('legal_documents').getFullList({ sort: '-published_at,-created', fields: 'id,collectionId,collectionName,kind,version,published_at,file,body' });
   usersTotal = (await pb.collection('users').getList(1, 1, { fields: 'id' })).totalItems;
   const counts = await Promise.all(docs.map(d =>
-    pb.collection('document_acceptances').getList(1, 1, { filter: pb.filter('document = {:d}', { d: d.id }), fields: 'id' }).then(r => r.totalItems)));
+    pb.collection('document_acceptances').getList(1, 1, { filter: pb.filter("document = {:d} && user != ''", { d: d.id }), fields: 'id' }).then(r => r.totalItems)));
   accepted = {}; docs.forEach((d, i) => { accepted[d.id] = counts[i]; });
 }
 
@@ -71,7 +80,8 @@ export function newVersion(kind, after) {
     '<h3>Новая версия документа</h3>' +
     '<div class="field"><label for="d-kind">Документ</label><select class="inp" id="d-kind">' + KINDS.map(([k, n]) => '<option value="' + k + '"' + (k === kind ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></div>' +
     '<div class="grid2"><div class="field"><label for="d-ver">Номер версии</label><input class="inp" id="d-ver" maxlength="20" value="' + esc(nextVersion(kind)) + '"></div>' +
-    '<div class="field"><label for="d-date">Вступает в силу</label><input class="inp" id="d-date" type="date" value="' + todayISO() + '" min="' + todayISO() + '"></div></div>' +
+    '<div class="field"><label for="d-date">Вступает в силу</label><input class="inp" id="d-date" type="date" value="' + minDate(kind) + '" min="' + minDate(kind) + '"></div></div>' +
+    '<span class="xs muted" id="d-when"></span>' +
     '<div class="field"><label>Файл документа</label><label class="file-pick" for="d-file">' + ic('i-upload') +
       '<span class="grow"><b id="d-fname">Выбрать файл</b><span class="xs muted" id="d-fhint">PDF или Word, до 10 МБ</span></span>' +
       '<input id="d-file" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label></div>' +
@@ -85,7 +95,7 @@ export function newVersion(kind, after) {
       if (!ver) return fail('Укажите номер версии');
       if (docs.some(d => d.kind === k && d.version.toLowerCase() === ver.toLowerCase())) return fail('Версия ' + ver + ' уже есть');
       if (!date) return fail('Укажите дату');
-      if (date < todayISO()) return fail('Дата не может быть в прошлом');
+      if (date < minDate(k)) return fail(minDate(k) === todayISO() ? 'Дата не может быть в прошлом' : 'Не раньше ' + dayText(minDate(k)) + ': пользователей предупреждают за месяц');
       if (!file) return fail('Выберите файл документа');
       // Сегодня — вступает сразу; другая дата — с начала того дня по времени Бишкека.
       const published = date === todayISO() ? new Date() : new Date(date + 'T00:00:00+06:00');
@@ -100,7 +110,17 @@ export function newVersion(kind, after) {
       after();
     });
 
-  $('#d-kind').onchange = e => { $('#d-ver').value = nextVersion(e.target.value); };
+  const showWhen = () => {
+    const min = minDate($('#d-kind').value);
+    $('#d-when').textContent = min === todayISO() ? 'Первая версия документа: можно с сегодняшнего дня.'
+      : 'Не раньше ' + dayText(min) + ': по закону об изменениях предупреждают за месяц. Сразу отправьте рассылку.';
+  };
+  showWhen();
+  $('#d-kind').onchange = e => {
+    const k = e.target.value;
+    $('#d-ver').value = nextVersion(k); $('#d-date').min = $('#d-date').value = minDate(k);
+    showWhen();
+  };
   $('#d-file').onchange = e => {
     const f = e.target.files[0]; file = null;
     $('#d-err').hidden = true;

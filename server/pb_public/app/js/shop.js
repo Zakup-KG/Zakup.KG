@@ -162,6 +162,7 @@ $('#it-add').addEventListener('click', () => {
 });
 
 // ---------- Корзина ----------
+let seenPrice = {};   // цены, которые магазин видит в корзине: с ними уходит заказ, и сервер не примет его по другой цене
 async function renderCart() {
   const body = $('#cart-body');
   // Обновить цены и наличие: товар мог закончиться или подорожать
@@ -190,6 +191,7 @@ async function renderCart() {
       (off ? '' : '<span class="stepper sm"><button type="button" data-cq="' + i + ':-1" aria-label="Меньше"' + (c.q > 1 ? '' : ' disabled') + '>−</button><input class="qin" type="number" min="1" value="' + c.q + '" data-cin="' + i + '" aria-label="Количество"><button type="button" data-cq="' + i + ':1" aria-label="Больше">+</button></span>') +
       '<button type="button" class="eye" data-cdel="' + i + '" aria-label="Удалить"><svg class="ic"><use href="#i-trash"/></svg></button></span></div>';
   }).join('') + '</div>' + payCard();
+  seenPrice = {}; cart.filter(ok).forEach(c => { seenPrice[c.pid] = S.prod[c.pid].price; });
   const live = cart.filter(ok), total = live.reduce((s, c) => s + S.prod[c.pid].price * c.q, 0);
   const nSup = new Set(live.map(c => S.prod[c.pid].supplier)).size;
   $('#cart-total').textContent = fmt(total) + ' с';
@@ -236,7 +238,7 @@ $('#cart-send').addEventListener('click', async () => {
     try {
       const b = pb.createBatch();
       b.collection('orders').create({ id, shop: S.co.id, supplier: sup, urgent, payment: payMode(), wanted_date: urgent ? dateValue(todayISO()) : '' });
-      rows.forEach(c => b.collection('order_items').create({ order: id, product: c.pid, qty: c.q }));
+      rows.forEach(c => b.collection('order_items').create({ order: id, product: c.pid, qty: c.q, price: seenPrice[c.pid] }));
       await b.send();
       made.push(id);
       cart = cart.filter(c => !rows.includes(c));

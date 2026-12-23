@@ -475,7 +475,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           const Gap(6),
           Row(children: [
             Checkbox(value: agree, onChanged: (v) => v == true ? agreeSheet(context, 'agreement', () => setState(() => agree = true)) : setState(() => agree = false)),
-            Expanded(child: GestureDetector(onTap: () => agreeSheet(context, 'agreement', () => setState(() => agree = true)), child: Text('${tr('Согласен с')} ${tr('условиями использования, публичной офертой и политикой конфиденциальности')}', style: TextStyle(color: zk(context).green, fontWeight: FontWeight.w600)))),
+            Expanded(child: GestureDetector(onTap: () => agreeSheet(context, 'agreement', () => setState(() => agree = true)), child: Text('${tr('Согласен с')} ${tr('условиями использования и публичной офертой')}, ${tr('ознакомлен с')} ${tr('политикой конфиденциальности')}', style: TextStyle(color: zk(context).green, fontWeight: FontWeight.w600)))),
           ]),
         ],
         if (err != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(err!, style: TextStyle(color: zk(context).red, fontWeight: FontWeight.w700))),
