@@ -22,11 +22,10 @@ onRecordCreateRequest((e) => {
   e.next();
 }, "legal_documents");
 
+// Опубликованную версию сотрудник не меняет: ни файл, ни номер, ни дату. Отметка о принятии доказывает, с каким именно
+// текстом человек согласился. Нужна правка — «Новая версия». Ошибку в загрузке исправляет разработчик в служебной панели.
 onRecordUpdateRequest((e) => {
   const z = require(`${__hooks}/lib/zakup.js`);
-  const was = e.record.original();
-  if (z.isAdmin(e) && (e.record.getString("published_at") !== was.getString("published_at") || e.record.getString("kind") !== was.getString("kind"))) {
-    z.checkDocumentDate(e.app, e.record);
-  }
+  if (z.isAdmin(e)) throw new BadRequestError("Опубликованный документ изменить нельзя. Добавьте новую версию.");
   e.next();
 }, "legal_documents");

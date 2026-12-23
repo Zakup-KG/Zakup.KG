@@ -407,6 +407,11 @@ ok(early.status === 400 && /за месяц/.test(early.data.message), "нова
 const later = await uploadDoc({ kind: "offer", version: "l" + run, published_at: inDays(33) }, pdf, admin);
 ok(later.status === 200, "новая версия через месяц публикуется", later.data);
 ok((await update("legal_documents", later.data.id, { published_at: inDays(1) }, admin)).status === 400, "приблизить дату новой версии нельзя");
+const swap = new FormData();
+swap.append("file", new Blob(["%PDF-1.4\n% другой текст\n%%EOF"], { type: "application/pdf" }), "swap.pdf");
+const swapped = await fetch(URL_ + "/api/collections/legal_documents/records/" + doc.data.id, { method: "PATCH", headers: { Authorization: admin }, body: swap });
+ok(swapped.status === 400 && (await view("legal_documents", doc.data.id, admin)).data.file === doc.data.file, "подменить файл опубликованного документа нельзя", swapped.status);
+ok((await update("legal_documents", doc.data.id, { version: "x" + run }, admin)).status === 400, "изменить номер опубликованной версии нельзя");
 ok((await uploadDoc({ kind: "privacy", version: "p" + run, published_at: inDays(0) }, pdf, admin)).status === 200, "первая версия документа действует сразу");
 
 // Удалили аккаунт — отметка о принятии документа остаётся вместе с тем, кто принимал

@@ -46,7 +46,7 @@ function openAgree(k) {
   $('#agree-yes').onclick = accept; $('#agree-quick').onclick = accept;
   $$('#sheet-in [data-agr]').forEach(b => { b.onclick = () => openAgree(b.dataset.agr); });
 }
-$$('[data-agree]').forEach(b => b.addEventListener('click', () => openAgree(b.dataset.agree)));
+$$('[data-agree]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); openAgree(b.dataset.agree); }));
 $('#reg-agree').addEventListener('click', e => { if ($('#reg-agree').checked) { e.preventDefault(); openAgree('agreement'); } });
 
 // Отметить согласие с действующими версиями документов

@@ -447,6 +447,7 @@ details.desc textarea:focus{border-color:var(--green)}
 .role-sw button{height:46px;border:none;border-radius:12px;background:transparent;font-size:15px;font-weight:700;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:8px;transition:all .25s}
 .role-sw button.on{background:var(--card);color:var(--mint-ink);box-shadow:0 0 0 2px var(--mint),0 0 18px rgba(3,244,141,.35)}
 .check{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.4}
+.check a{color:var(--green);font-weight:700;text-decoration:none}
 .check input{width:22px;height:22px;accent-color:var(--green);flex-shrink:0;margin:0}
 .agree-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:14px;background:var(--soft)}
 .agree-tabs button{height:36px;border:none;border-radius:10px;background:transparent;font-size:12px;font-weight:700;color:var(--muted)}
