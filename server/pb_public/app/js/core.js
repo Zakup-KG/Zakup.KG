@@ -117,13 +117,15 @@ export function errText(err) {
   if (err.status === 401) return 'Сеанс закончился, войдите снова';
   if (err.status === 403) return 'Нет доступа';
   if (err.status === 404) return 'Запись не найдена';
+  if (err.status === 429) return 'Слишком много попыток. Подождите минуту и попробуйте снова';
   const data = err.response && err.response.data;
   if (data && typeof data === 'object') {
     for (const [k, v] of Object.entries(data)) {
       if (v && v.code === 'validation_not_unique') return NOT_UNIQUE[k] || (FIELD[k] || k) + ': уже занято';
       if (v && k === 'inn' && /^validation_/.test(v.code || '')) return 'ИНН: нужно 14 цифр';
       if (v && v.code === 'validation_required') return (FIELD[k] || k) + ': заполните поле';
-      if (v && v.message) return (FIELD[k] ? FIELD[k] + ': ' : '') + v.message;
+      // Свои сообщения PocketBase пишет по-английски — вместо них общий текст
+      if (v && v.message) return /[а-яё]/i.test(v.message) ? (FIELD[k] ? FIELD[k] + ': ' : '') + v.message : FIELD[k] ? FIELD[k] + ': проверьте значение' : 'Не получилось, попробуйте ещё раз';
       if (v && typeof v === 'object') { const f = Object.values(v)[0]; if (f && f.response) return errText({ response: f.response }); }
     }
   }
@@ -133,7 +135,7 @@ export function errText(err) {
   if (/^The requested resource wasn't found/.test(m)) return 'Запись не найдена';
   if (/^Something went wrong/.test(m)) return 'Ошибка на сервере, попробуйте ещё раз';
   if (/^Failed to authenticate/.test(m)) return 'Неверный номер или пароль';
-  return m || 'Ошибка';
+  return !m ? 'Ошибка' : /[а-яё]/i.test(m) ? m : 'Не получилось, попробуйте ещё раз';
 }
 const NOT_UNIQUE = { inn: 'Такой ИНН уже зарегистрирован', phone: 'Этот номер уже зарегистрирован', barcode: 'Такой штрихкод уже есть' };
 const FIELD = { phone: 'Телефон', inn: 'ИНН', name: 'Название', password: 'Пароль', address: 'Адрес', photos: 'Фото', price: 'Цена', barcode: 'Штрихкод' };

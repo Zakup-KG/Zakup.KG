@@ -435,6 +435,102 @@ ok(refresh.status === 401, "после завершения сеансов ст�
 const log5 = await list("audit_log", admin);
 ok(log5.data.items.some((i) => i.action === "Завершил сеансы") && log5.data.items.some((i) => i.action === "Открыл полный телефон"), "сеансы и просмотр телефона в журнале");
 
+console.log("Исправления после аудита");
+{
+  const S = await register("supplier", "51", "Поставщик Аудит"), A = await register("shop", "52", "Магазин Аудит"), B = await register("shop", "53", "Магазин Сосед");
+  for (const x of [S, A, B]) await update("companies", x.company.id, { status: "active" }, admin);
+  const cat = (await list("categories", su)).data.items[0].id;
+  const goods = [];
+  for (let i = 0; i < 150; i++) goods.push((await create("products", { supplier: S.company.id, category: cat, name: "Позиция " + i, pack_type: "piece", price: 10, in_stock: true }, su)).data.id);
+  const newId = () => ("a" + run + Math.random().toString(36).slice(2) + "000000000000000").slice(0, 15);
+  const send = async (who, items, id = newId()) => ({ id, r: await api("POST", "/api/batch", { requests: [
+    { method: "POST", url: "/api/collections/orders/records", body: { id, shop: who.company.id, supplier: S.company.id, payment: "now" } },
+    ...items.map((product) => ({ method: "POST", url: "/api/collections/order_items/records", body: { order: id, product, qty: 2 } })),
+  ] }, who.token) });
+
+  // Запросы к базе: HEAD — по тем же правилам, что и GET
+  const heavy = "/api/collections/products/records?filter=" + encodeURIComponent("supplier.orders_via_supplier.total > 1");
+  for (const [who, token] of [["магазин", A.token], ["без входа", ""]]) {
+    const st = [];
+    for (const method of ["GET", "HEAD"]) st.push((await fetch(URL_ + heavy, { method, headers: token ? { Authorization: token } : {} })).status);
+    ok(st.every((x) => x === 400), "фильтр через связь закрыт для GET и HEAD: " + who, st);
+  }
+  const ex = (col, q, token) => api("GET", `/api/collections/${col}/records${q}`, null, token);
+  ok((await ex("companies", "?expand=products_via_supplier", A.token)).status === 400 && (await ex("orders", "?expand=order_items_via_order.order.order_items_via_order", A.token)).status === 400
+    && (await ex("companies", "/" + A.company.id + "?expand=users_via_company", A.token)).status === 400, "все товары поставщика и вложенность по кругу одним запросом не получить");
+  const exBatch = await api("POST", "/api/batch", { requests: [{ method: "PATCH", url: `/api/collections/companies/records/${A.company.id}?expand=products_via_supplier`, body: {} }] }, A.token);
+  ok(exBatch.status === 400, "вложенные данные в пакете — по тем же правилам", exBatch.status);
+
+  // Заказ на 150 позиций: сумма верная, при повторной отправке с тем же номером записи второго заказа нет
+  const big = await send(A, goods);
+  const bigOrder = (await view("orders", big.id, A.token)).data;
+  ok(big.r.status === 200 && bigOrder.total === 3000, "заказ на 150 товаров уходит, сумма верная", [big.r.status, bigOrder.total]);
+  const again = await send(A, goods, big.id);
+  ok(again.r.status === 400 && (await list("orders", A.token)).data.totalItems === 1, "повторная отправка того же заказа не создаёт второй", again.r.status);
+
+  // Доставщик: магазин видит его и тогда, когда заказов несколько
+  const cp = phone("54");
+  const cour = (await create("users", { phone: cp, name: "Курьер Аудит", role: "courier", password: "pass12345", passwordConfirm: "pass12345" }, S.token)).data;
+  const near = await send(B, goods.slice(0, 1)), next = await send(A, goods.slice(0, 1));
+  await update("orders", big.id, { status: "in_work", courier: cour.id }, S.token);
+  const seen = (await api("GET", `/api/collections/orders/records/${big.id}?expand=courier,order_items_via_order.product`, null, A.token)).data;
+  ok(seen.expand?.courier?.phone === cp && seen.expand?.order_items_via_order?.length === 150, "магазин видит телефон доставщика, когда заказов несколько", seen.expand?.courier);
+  ok(!(await list("users", B.token)).data.items.some((u) => u.id === cour.id), "чужой магазин этого доставщика не видит");
+  const mine = (await list("orders", A.token, "&filter=" + encodeURIComponent("status = 'new' || status = 'in_work'"))).data;
+  ok(mine.totalItems === 2 && mine.items.every((o) => o.shop === A.company.id), "список заказов с условием «или» — только свои", mine.totalItems);
+
+  // Заблокированные доставщик и магазин
+  await update("users", cour.id, { blocked: true, block_reason: "тест" }, admin);
+  ok((await update("orders", next.id, { status: "in_work", courier: cour.id }, S.token)).status === 400, "заблокированному доставщику заказ не назначить");
+  await update("companies", B.company.id, { status: "blocked", block_reason: "тест" }, admin);
+  ok((await update("orders", near.id, { status: "in_work" }, S.token)).status === 400, "заказ заблокированного магазина не принять");
+  await update("companies", B.company.id, { status: "active", block_reason: "" }, admin);
+
+  // Длинная причина отмены: уведомления доходят всем троим
+  const before = (await list("notifications", su, "&filter=" + encodeURIComponent(`order = '${big.id}'`))).data.totalItems;
+  await update("orders", big.id, { status: "rejected", reject_comment: "П".repeat(500) }, admin);
+  const after = (await list("notifications", su, "&filter=" + encodeURIComponent(`order = '${big.id}'`))).data.totalItems;
+  ok(after - before === 3, "отмена с длинной причиной: уведомления получили магазин, поставщик и доставщик", after - before);
+
+  // Номер телефона в другой записи — тот же аккаунт
+  const d9 = A.phone.slice(-9), same = "+996" + d9;
+  await create("users", { phone: same, name: "Первый", role: "shop", password: "pass12345", passwordConfirm: "pass12345" });
+  const twins = [];
+  for (const p of ["996" + d9, "0" + d9, "+0" + d9, "00996" + d9, d9]) twins.push((await create("users", { phone: p, name: "Двойник", role: "shop", password: "pass12345", passwordConfirm: "pass12345" })).status);
+  ok(twins.every((x) => x === 400), "второй аккаунт на тот же номер в другой записи не создать", twins);
+  const lone = await login("users", same, "pass12345");
+  const race = await Promise.all([1, 2, 3, 4].map((i) => create("companies", { name: "Гонка", inn: ("8" + run + i).padEnd(14, "0"), address: "Бишкек" }, lone)));
+  ok(race.filter((x) => x.status === 200).length === 1, "из нескольких запросов сразу создаётся одна компания", race.map((x) => x.status));
+
+  // Запрос на изменение данных: занятый ИНН не проходит, компания и заявка не расходятся
+  const ask = (changes) => create("profile_change_requests", { company: A.company.id, requested_by: A.user.id, changes }, A.token);
+  ok((await ask({ inn: { new: B.company.inn } })).status === 400 && (await ask({ inn: { new: "123" } })).status === 400 && (await ask({ city: { new: "Б".repeat(101) } })).status === 400,
+    "заявку с чужим или неверным ИНН и слишком длинным городом сервер не принимает");
+  const freeInn = ("7" + run + "9").padEnd(14, "0");
+  const wish = await ask({ inn: { new: freeInn }, city: { new: "Ош" } });
+  ok(wish.status === 200 && (await ask({ city: { new: "Ош" } })).status === 400, "вторая заявка, пока первая на проверке, не принимается", wish.data);
+  const late = phone("55");
+  await create("users", { phone: late, name: "Успел раньше", role: "shop", password: "pass12345", passwordConfirm: "pass12345" });
+  await create("companies", { name: "Успел раньше", inn: freeInn, address: "Бишкек" }, await login("users", late, "pass12345"));
+  const no = await update("profile_change_requests", wish.data.id, { status: "approved" }, admin);
+  const co = (await view("companies", A.company.id, su)).data;
+  ok(no.status === 400 && /ИНН/.test(no.data.message) && (await view("profile_change_requests", wish.data.id, su)).data.status === "new" && co.city !== "Ош",
+    "ИНН успели занять: одобрение отклонено с объяснением, заявка и компания не изменились", [no.data, co.city]);
+
+  const claims = JSON.parse(Buffer.from(A.token.split(".")[1], "base64url"));
+  ok(Math.abs(claims.exp - Date.now() / 1000 - 30 * 86400) < 600, "вход магазина действует 30 дней", claims.exp);
+
+  // Живые обновления: подписка с условием или вложенными данными не принимается, обычная работает
+  const live = new AbortController();
+  const reader = (await fetch(URL_ + "/api/realtime", { signal: live.signal })).body.getReader();
+  const clientId = JSON.parse(new TextDecoder().decode((await reader.read()).value).match(/data:(.*)/)[1]).clientId;
+  const topic = (q) => "companies/*?options=" + encodeURIComponent(JSON.stringify({ query: q }));
+  const sub = async (subscriptions) => (await api("POST", "/api/realtime", { clientId, subscriptions }, A.token)).status;
+  ok(await sub([topic({ filter: "inn ~ '1%'" })]) === 400 && await sub([topic({ expand: "products_via_supplier" })]) === 400 && await sub(["orders/*", "companies/*"]) === 204,
+    "подписка с условием не принимается, обычная работает");
+  live.abort();
+}
+
 console.log("Сжатие ответов: страницы читаются");
 // fetch распаковывает gzip один раз: если ответ сжат дважды, вместо HTML/JSON придут двоичные байты
 const page = async (path) => { const r = await fetch(URL_ + path, { headers: { "Accept-Encoding": "gzip" } }); return { status: r.status, text: await r.text(), enc: r.headers.get("content-encoding") }; };

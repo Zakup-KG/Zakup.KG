@@ -55,6 +55,9 @@ const _extra = {
   'Компьютер с сервером и телефон должны быть в одной сети Wi‑Fi. Запустите сервер файлом start-phone.bat, он покажет адрес.': 'Сервер иштеген компьютер жана телефон бир Wi‑Fi тармагында болушу керек. Серверди start-phone.bat менен иштетиңиз, ал даректи көрсөтөт.',
 };
 
+// Служебные слова, которые приложение переводит отдельно от фразы: «40 из 300», «Версия 1 от 12.12», «12.12 в 14:05»
+const _exact = {'из': '/', 'от': '·', 'в': ''};
+
 final List<String> _keys = (() {
   final k = {...kyDict.keys, ..._extra.keys}.toList()..sort((a, b) => b.length.compareTo(a.length));
   return k;
@@ -78,6 +81,7 @@ final List<(RegExp, String Function(Match))> _rx = [
   (RegExp(r'Отсрочка с доставки: '), (m) => 'Жеткирилгенден тартып насыя: '),
   (RegExp(r'[Вв] отсрочку на (\d+) дн\.'), (m) => '${m[1]} күнгө насыяга'),
   (RegExp(r' — (\d+) дн\.'), (m) => ' — ${m[1]} күн'),
+  (RegExp(r'Товара «(.+?)» сейчас нет в каталоге\.'), (m) => '«${m[1]}» товары азыр каталогдо жок.'),
 ];
 
 final Map<String, String> _cache = {};
@@ -85,7 +89,7 @@ final Map<String, String> _cache = {};
 /// Текст интерфейса на выбранном языке.
 String tr(String s) {
   if (lang != 'ky' || s.isEmpty || !RegExp('[А-Яа-яЁё]').hasMatch(s)) return s;
-  final c = _cache[s];
+  final c = _exact[s] ?? _cache[s];
   if (c != null) return c;
   var t = s;
   for (final (re, f) in _rx) {

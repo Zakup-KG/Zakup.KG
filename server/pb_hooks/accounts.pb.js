@@ -6,6 +6,7 @@
 onRecordCreateRequest((e) => {
   const z = require(`${__hooks}/lib/zakup.js`);
 
+  e.record.set("phone", z.normPhone(e.record.getString("phone")));
   if (z.isUser(e)) {
     // Поставщик добавляет доставщика: роль и компанию ставит сервер.
     e.record.set("role", "courier");
@@ -28,6 +29,9 @@ onRecordUpdateRequest((e) => {
   // Заблокированный аккаунт сразу выходит со всех устройств.
   if (e.record.getBool("blocked") && !e.record.original().getBool("blocked")) {
     e.record.refreshTokenKey();
+  }
+  if (e.record.getString("phone") !== e.record.original().getString("phone")) {
+    e.record.set("phone", z.normPhone(e.record.getString("phone")));
   }
   // Телефон — это вход в аккаунт: сам себе его не меняют (доставщику — его поставщик, остальным — Zakup.KG).
   if (z.isUser(e) && e.auth.id === e.record.id && e.record.getString("phone") !== e.record.original().getString("phone")) {
@@ -75,13 +79,21 @@ onRecordCreateRequest((e) => {
     z.checkDeferDays(e.record, true);
   }
 
-  e.next();
+  if (!z.isUser(e)) return e.next();
 
-  // Привязываем аккаунт к его компании.
-  if (z.isUser(e)) {
-    const user = e.app.findRecordById("users", e.auth.id);
-    user.set("company", e.record.id);
-    e.app.save(user);
+  // Привязываем аккаунт к его компании. Всё в одной операции: из двух запросов сразу компанию создаст только первый.
+  const app = e.app;
+  try {
+    app.runInTransaction((tx) => {
+      e.app = tx;
+      if (tx.findRecordById("users", e.auth.id).getString("company")) throw new BadRequestError("У вашего аккаунта уже есть компания.");
+      e.next();
+      const user = tx.findRecordById("users", e.auth.id);
+      user.set("company", e.record.id);
+      tx.save(user);
+    });
+  } finally {
+    e.app = app;
   }
 }, "companies");
 

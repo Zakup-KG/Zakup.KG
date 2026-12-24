@@ -151,7 +151,7 @@ ImpResult? parsePriceRows(List<List<Object?>> rows, List<J> products, List<J> ca
       }
       seen[id] = line;
       final inStock = p['in_stock'] == true;
-      final a = avail == null || strList(p['photos']).length < 2 ? inStock : avail;
+      final a = avail == null || (avail && strList(p['photos']).isEmpty) ? inStock : avail;
       if (price != numOf(p['price']) || a != inStock) {
         upd.add(ImpUpdate(p, price, a));
       } else {

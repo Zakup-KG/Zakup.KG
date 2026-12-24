@@ -32,14 +32,48 @@ routerUse((e) => {
   return e.next();
 });
 
-// Фильтр и сортировка обычных пользователей — только по полям самой коллекции. Условие через связь
-// (supplier.orders_via_supplier.total > …) заставляет базу перебирать чужие таблицы: один такой запрос занимал сервер на
-// полминуты, а по числу найденных строк можно было бы гадать о чужих данных. Приложению и ZSklad такие условия не нужны.
+// Запросы обычных пользователей: что можно просить в filter, sort и expand — lib/query.js.
 routerUse((e) => {
-  if (e.request.method !== "GET" || !/^\/api\/collections\/[^/]+\/records\/?$/.test(e.request.url.path)) return e.next();
+  const path = e.request.url.path;
+  if (!path.startsWith("/api/collections/")) return e.next();
   if (e.auth && (e.auth.isSuperuser() || e.auth.collection().name === "admins")) return e.next();
+  const query = require(`${__hooks}/lib/query.js`);
   const q = e.request.url.query();
-  const text = (q.get("filter") + " " + q.get("sort")).replace(/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/g, "''");
-  if (/[A-Za-z_]\w*\s*\.\s*[A-Za-z_@]/.test(text)) throw new BadRequestError("Такой фильтр не поддерживается.");
+  query.checkExpand(q.get("expand"));
+  const m = path.match(/^\/api\/collections\/([^/]+)\/records\/?$/);
+  // HEAD — тот же запрос к базе, что и GET, только ответ без тела
+  if (!m || (e.request.method !== "GET" && e.request.method !== "HEAD")) return e.next();
+  query.checkFilter(q.get("filter"), q.get("sort"));
+  if (e.auth) {
+    let name = "";
+    try { name = e.app.findCachedCollectionByNameOrId(m[1]).name; } catch (_) { /* такой коллекции нет — ответит сам PocketBase */ }
+    const own = query.ownFilter(e.auth, name), asked = q.get("filter");
+    // Длина фильтра в PocketBase ограничена (3500 символов): длинный не удлиняем
+    if (own && asked.length < 3000) {
+      q.set("filter", own + (asked.trim() ? " && (" + asked + ")" : ""));
+      e.request.url.rawQuery = q.encode();
+    }
+  }
+  return e.next();
+});
+
+// То же для запросов внутри пакета.
+onBatchRequest((e) => {
+  if (!(e.auth && (e.auth.isSuperuser() || e.auth.collection().name === "admins"))) {
+    const query = require(`${__hooks}/lib/query.js`);
+    for (const q of e.batch) query.checkExpand(query.paramOf(q.url, "expand"));
+  }
+  return e.next();
+});
+
+// То же для живых обновлений: условия и вложенные данные в подписке приложению и сайту не нужны.
+onRealtimeSubscribeRequest((e) => {
+  if (!(e.auth && (e.auth.isSuperuser() || e.auth.collection().name === "admins"))) {
+    const query = require(`${__hooks}/lib/query.js`);
+    for (const topic of e.subscriptions) {
+      const options = query.paramOf(topic, "options");
+      if (options && /"(filter|expand|sort)"/.test(options)) throw new BadRequestError("Такая подписка не поддерживается.");
+    }
+  }
   return e.next();
 });

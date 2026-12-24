@@ -132,6 +132,8 @@ Future<(A, B, C)> all3<A, B, C>(Future<A> a, Future<B> b, Future<C> c) async {
 const _notUnique = {'inn': 'Такой ИНН уже зарегистрирован', 'phone': 'Этот номер уже зарегистрирован', 'barcode': 'Такой штрихкод уже есть'};
 const _field = {'phone': 'Телефон', 'inn': 'ИНН', 'name': 'Название', 'password': 'Пароль', 'address': 'Адрес', 'photos': 'Фото', 'price': 'Цена', 'barcode': 'Штрихкод'};
 
+final _ru = RegExp('[а-яё]', caseSensitive: false);
+
 String errText(Object? err) {
   if (err == null) return tr('Ошибка');
   if (err is ClientException) {
@@ -139,6 +141,7 @@ String errText(Object? err) {
     if (err.statusCode == 401) return tr('Сеанс закончился, войдите снова');
     if (err.statusCode == 403) return tr('Нет доступа');
     if (err.statusCode == 404) return tr('Запись не найдена');
+    if (err.statusCode == 429) return tr('Слишком много попыток. Подождите минуту и попробуйте снова');
     final data = err.response['data'];
     if (data is Map) {
       for (final e in data.entries) {
@@ -147,7 +150,16 @@ String errText(Object? err) {
           if (v['code'] == 'validation_not_unique') return tr(_notUnique[k] ?? '${_field[k] ?? k}: уже занято');
           if (k == 'inn' && '${v['code']}'.startsWith('validation_')) return tr('ИНН: нужно 14 цифр');
           if (v['code'] == 'validation_required') return '${tr(_field[k] ?? k)}: ${tr('заполните поле')}';
-          if (v['message'] != null) return '${_field[k] != null ? '${tr(_field[k]!)}: ' : ''}${v['message']}';
+          // Пакетный запрос: ответ первого неудачного запроса лежит внутри
+          final inner = k == 'requests' && v.values.isNotEmpty ? v.values.first : null;
+          if (inner is Map && inner['response'] is Map) {
+            return errText(ClientException(statusCode: err.statusCode, response: Map<String, dynamic>.from(inner['response'] as Map)));
+          }
+          if (v['message'] != null) {
+            // Свои сообщения PocketBase пишет по-английски — вместо них общий текст
+            if (!_ru.hasMatch('${v['message']}')) return _field[k] != null ? '${tr(_field[k]!)}: ${tr('проверьте значение')}' : tr('Не получилось, попробуйте ещё раз');
+            return '${_field[k] != null ? '${tr(_field[k]!)}: ' : ''}${tr('${v['message']}')}';
+          }
         }
       }
     }
@@ -156,7 +168,7 @@ String errText(Object? err) {
     if (m.startsWith("The requested resource wasn't found")) return tr('Запись не найдена');
     if (m.startsWith('Something went wrong')) return tr('Ошибка на сервере, попробуйте ещё раз');
     if (m.startsWith('Failed to authenticate')) return tr('Неверный номер или пароль');
-    return m.isEmpty ? tr('Ошибка') : m;
+    return m.isEmpty ? tr('Ошибка') : _ru.hasMatch(m) ? tr(m) : tr('Не получилось, попробуйте ещё раз');
   }
   final s = err.toString();
   return s.startsWith('Exception: ') ? s.substring(11) : s;

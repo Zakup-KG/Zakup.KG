@@ -146,7 +146,7 @@ $('#login-form').addEventListener('submit', async e => {
     showApp();
     toast('Вход выполнен');
   } catch (ex) {
-    err.textContent = ex.status === 0 ? 'Нет связи с сервером' : 'Неверный телефон или пароль, либо доступ отключён';
+    err.textContent = ex.status === 0 ? 'Нет связи с сервером' : ex.status === 429 ? 'Слишком много попыток. Подождите минуту и попробуйте снова' : 'Неверный телефон или пароль, либо доступ отключён';
     err.hidden = false;
   } finally {
     btn.disabled = false; btn.textContent = 'Войти';
