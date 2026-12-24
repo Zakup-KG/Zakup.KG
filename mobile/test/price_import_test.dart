@@ -2,6 +2,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zakup_kg/core.dart' show J;
 import 'package:zakup_kg/price_import.dart';
 
 void main() {
@@ -44,10 +45,22 @@ void main() {
     expect(milk.price, 1000);
     final kefir = r.upd.firstWhere((u) => u.p['id'] == 'p_kefir');
     expect(kefir.price, 90);
-    expect(kefir.avail, isTrue, reason: 'без 2 фото наличие из файла не меняется');
+    expect(kefir.avail, isFalse, reason: 'снять с продажи можно и товар без фото');
     final bread = r.upd.firstWhere((u) => u.p['id'] == 'p_bread');
     expect(bread.price, 30);
     expect(bread.avail, isTrue);
+  });
+
+  test('наличие из файла: одно фото — действует, без фото товар не включается', () {
+    J one(String id, List<String> photos, bool inStock) => {...products.first, 'id': id, 'name': id, 'barcode': '', 'volume': 0, 'photos': photos, 'in_stock': inStock, 'price': 10};
+    final r = parsePriceRows([
+      ['Название', 'Цена', 'В наличии'],
+      ['сахар', 10, 'нет'],
+      ['соль', 10, 'да'],
+      ['мука', 10, 'да'],
+    ], [one('сахар', ['a.jpg'], true), one('соль', ['a.jpg'], false), one('мука', [], false)], cats)!;
+    expect({for (final u in r.upd) u.p['id']: u.avail}, {'сахар': false, 'соль': true});
+    expect(r.same, 1);
   });
 
   test('новые товары, категории и ошибки', () {

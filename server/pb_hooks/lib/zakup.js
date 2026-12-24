@@ -75,13 +75,29 @@ function recalcOrderTotal(app, orderId) {
   app.save(order);
 }
 
+// Текст не длиннее поля в базе: длинное название или причина раньше срывали запись, и уведомление не приходило никому.
+const cut = (s, max) => (String(s).length > max ? String(s).slice(0, max - 1) + "…" : String(s));
+
+// Номер телефона в одном виде: +996 и 9 цифр. «0700 12-34-56», «996700123456» и «+996700123456» — один и тот же номер,
+// второй аккаунт на него не завести.
+function normPhone(value) {
+  const d = String(value || "").replace(/\D/g, "").replace(/^00/, "").replace(/^9960(?=\d{9}$)/, "996").replace(/^0(?=\d{9}$)/, "996");
+  return d ? "+" + (d.length === 9 ? "996" + d : d) : "";
+}
+
+// ИНН уже есть у другой компании (закрытые не считаются: их ИНН свободен).
+function innTaken(app, inn, exceptId) {
+  const list = app.findRecordsByFilter("companies", "inn = {:inn} && id != {:id}", "", 0, 0, { inn: inn, id: exceptId || "" });
+  return list.some((c) => !c.getString("closed_at"));
+}
+
 function notify(app, data) {
   const r = new Record(app.findCollectionByNameOrId("notifications"));
   r.load({
     company: data.company,
     user: data.user || "",
     kind: data.kind,
-    text: data.text,
+    text: cut(data.text, 500),
     from_company: data.from_company || "",
     order: data.order || "",
     read: false,
@@ -106,7 +122,7 @@ function checkOneAccountPerCompany(app, record) {
 
 function audit(app, adminId, action, target, reason) {
   const r = new Record(app.findCollectionByNameOrId("audit_log"));
-  r.load({ admin: adminId, action: action, target: target || "", reason: reason || "" });
+  r.load({ admin: adminId, action: cut(action, 200), target: cut(target || "", 200), reason: cut(reason || "", 500) });
   app.save(r);
 }
 
@@ -238,6 +254,8 @@ module.exports = {
   round2,
   recalcOrderTotal,
   notify,
+  normPhone,
+  innTaken,
   checkOneAccountPerCompany,
   audit,
 };

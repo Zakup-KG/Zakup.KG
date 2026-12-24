@@ -28,6 +28,36 @@ function addToCart(it) {
   saveCart();
 }
 
+// ---------- Отправка заказа без дублей ----------
+// Связь может оборваться, когда сервер заказ уже принял, а ответ не дошёл. Поэтому номер записи заказа и его товары
+// запоминаем до отправки: { <поставщик>: { id, q: { <товар>: <количество> } } }. Ещё одно нажатие отправляет заказ с тем же
+// номером, второй такой сервер не примет, а дошедший находим по номеру и убираем его товары из корзины.
+const ORDER_MAX = 499;   // товаров в одном заказе: пакет на сервере — до 500 запросов (миграция 1765600000)
+const sendKey = () => 'zk-send-' + (S.me ? S.me.id : '');
+const sending = () => { try { return JSON.parse(store.get(sendKey(), '{}')) || {}; } catch (e) { return {}; } };
+function setSending(sup, v) { const p = sending(); if (v) p[sup] = v; else delete p[sup]; store.set(sendKey(), Object.keys(p).length ? JSON.stringify(p) : null); }
+// true — заказ на сервере, false — его там нет, null — узнать не вышло
+async function arrived(sup) {
+  const s = sending()[sup]; if (!s) return false;
+  try { await pb.collection('orders').getOne(s.id, { fields: 'id' }); } catch (ex) { return ex.status === 404 ? false : null; }
+  cart.forEach(c => { c.q -= s.q[c.pid] || 0; });
+  cart = cart.filter(c => c.q > 0);
+  setSending(sup, null); saveCart();
+  return true;
+}
+// Дошедшие заказы прошлых попыток: их номера записей
+async function settleSent() {
+  const ids = [], p = sending();
+  for (const sup of Object.keys(p)) if (await arrived(sup)) ids.push(p[sup].id);
+  return ids;
+}
+// Товары по номерам записей. Частями: длина условия в запросе ограничена, и большая корзина целиком не помещалась.
+async function productsByIds(ids) {
+  const parts = [];
+  for (let i = 0; i < ids.length; i += 50) parts.push(ids.slice(i, i + 50));
+  return (await Promise.all(parts.map(x => pb.collection('products').getFullList({ filter: x.map(id => pb.filter('id = {:id}', { id })).join(' || '), expand: 'supplier' })))).flat();
+}
+
 // ---------- Карточка товара в списке ----------
 function shopCard(p, grid) {
   const flagNew = isNew(p) ? '<span class="flag new">Новинка</span>' : '';
@@ -168,7 +198,7 @@ async function renderCart() {
   const need = cart.map(c => c.pid);
   if (need.length) {
     try {
-      const fresh = await pb.collection('products').getFullList({ filter: need.map(id => pb.filter('id = {:id}', { id })).join(' || '), expand: 'supplier' });
+      const fresh = await productsByIds(need);
       need.forEach(id => { if (!fresh.find(p => p.id === id)) S.prod[id] = Object.assign({}, S.prod[id] || { id, name: 'Товар', pack_type: 'piece', price: 0 }, { in_stock: false, gone: true }); });
       remember(fresh);
     } catch (ex) { if (ex.status === 401) return; }
@@ -197,7 +227,10 @@ async function renderCart() {
   $('#cart-send').disabled = !flag('accept_orders') || !working() || !live.length;
   renderNav();
 }
-R.tab_cart = renderCart;
+R.tab_cart = async () => {
+  if (Object.keys(sending()).length && (await settleSent()).length) toast('Заказ уже отправлен, он в разделе «Заказы»');
+  return renderCart();
+};
 // Выбор оплаты под списком: сразу или в отсрочку. Срок отсрочки у каждого поставщика свой.
 function deferCartText() {
   const sups = {};
@@ -228,11 +261,13 @@ $('#cart-clear').addEventListener('click', () => confirmSheet('Очистить 
 $('#cart-send').addEventListener('click', async () => {
   if (!flag('accept_orders')) { toast('Приём заказов временно остановлен'); return; }
   const btn = $('#cart-send'); btn.disabled = true;
-  const groups = {};
+  const made = await settleSent(), failed = [], groups = {};
   cart.forEach(c => { const p = S.prod[c.pid]; if (p && p.in_stock && !p.gone) (groups[p.supplier] = groups[p.supplier] || []).push(c); });
-  const made = [], failed = [];
   for (const sup of Object.keys(groups)) {
-    const rows = groups[sup], urgent = flag('urgent_orders') && rows.some(c => c.urgent), id = newId();
+    const rows = groups[sup], urgent = flag('urgent_orders') && rows.some(c => c.urgent), id = (sending()[sup] || {}).id || newId();
+    const name = (S.prod[rows[0].pid].expand && S.prod[rows[0].pid].expand.supplier ? S.prod[rows[0].pid].expand.supplier.name : 'поставщик') + ': ';
+    if (rows.length > ORDER_MAX) { failed.push(name + 'в одном заказе не больше 499 товаров, отправьте его частями'); continue; }
+    setSending(sup, { id, q: Object.fromEntries(rows.map(c => [c.pid, c.q])) });
     try {
       const b = pb.createBatch();
       b.collection('orders').create({ id, shop: S.co.id, supplier: sup, urgent, payment: payMode(), wanted_date: urgent ? dateValue(todayISO()) : '' });
@@ -240,9 +275,16 @@ $('#cart-send').addEventListener('click', async () => {
       await b.send();
       made.push(id);
       cart = cart.filter(c => !rows.includes(c));
+      setSending(sup, null);
     } catch (ex) {
-      failed.push((S.prod[rows[0].pid].expand && S.prod[rows[0].pid].expand.supplier ? S.prod[rows[0].pid].expand.supplier.name : 'поставщик') + ': ' + errText(ex));
       if (ex.status === 401) return;
+      // Ответа нет — даём связи секунду и спрашиваем, дошёл ли заказ
+      if (!ex.status) await new Promise(r => setTimeout(r, 1000));
+      const there = await arrived(sup);
+      if (there) { made.push(id); continue; }
+      // Сервер отказал (цена, наличие): заказа нет, в следующий раз — новый номер
+      if (there === false && ex.status >= 400 && ex.status < 500) setSending(sup, null);
+      failed.push(name + errText(ex));
     }
   }
   saveCart();

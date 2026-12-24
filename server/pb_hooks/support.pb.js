@@ -40,22 +40,40 @@ onRecordCreateRequest((e) => {
   const changes = (raw ? JSON.parse(toString(raw)) : null) || {};
   const keys = Object.keys(changes);
   if (!keys.length) throw new BadRequestError("Нет изменений.");
-  // «Было» пишет сервер из карточки компании: по нему сотрудник Zakup.KG решает, одобрять ли запрос.
-  const company = e.app.findRecordById("companies", r.getString("company"));
-  const clean = {};
-  for (const k of keys) {
-    if (z.COMPANY_REQUEST_FIELDS.indexOf(k) === -1) {
-      throw new BadRequestError("Поле «" + k + "» нельзя изменить через запрос.");
-    }
-    const v = changes[k];
-    const next = v !== null && typeof v === "object" && "new" in v ? v.new : v;
-    if (typeof next !== "string" || !next.trim() || next.length > 300) throw new BadRequestError("Проверьте новые данные компании.");
-    clean[k] = { old: company.getString(k), new: next.trim() };
+  const app = e.app;
+  try {
+    app.runInTransaction((tx) => {
+      e.app = tx;
+      if (tx.findRecordsByFilter("profile_change_requests", "company = {:c} && status = 'new'", "", 1, 0, { c: r.getString("company") }).length) {
+        throw new BadRequestError("Прошлая заявка ещё на проверке. Дождитесь ответа Zakup.KG.");
+      }
+      // «Было» пишет сервер из карточки компании: по нему сотрудник Zakup.KG решает, одобрять ли запрос.
+      const company = tx.findRecordById("companies", r.getString("company"));
+      const clean = {};
+      for (const k of keys) {
+        if (z.COMPANY_REQUEST_FIELDS.indexOf(k) === -1) {
+          throw new BadRequestError("Поле «" + k + "» нельзя изменить через запрос.");
+        }
+        const v = changes[k];
+        let next = v !== null && typeof v === "object" && "new" in v ? v.new : v;
+        // Пределы — как у полей компании: заявку, которую потом нельзя одобрить, не принимаем сразу
+        const max = { name: 200, city: 100 }[k] || 300;
+        if (typeof next !== "string" || !next.trim() || next.length > max) throw new BadRequestError("Проверьте новые данные компании.");
+        next = next.trim();
+        if (k === "phone") next = z.normPhone(next);
+        if (k === "phone" && !/^\+\d{9,15}$/.test(next)) throw new BadRequestError("Проверьте новые данные компании.");
+        if (k === "inn" && !/^\d{14}$/.test(next)) throw new BadRequestError("ИНН: нужно 14 цифр");
+        if (k === "inn" && z.innTaken(tx, next, company.id)) throw new BadRequestError("Такой ИНН уже зарегистрирован");
+        clean[k] = { old: company.getString(k), new: next };
+      }
+      r.set("changes", clean);
+      r.set("status", "new");
+      r.set("decided_by", "");
+      e.next();
+    });
+  } finally {
+    e.app = app;
   }
-  r.set("changes", clean);
-  r.set("status", "new");
-  r.set("decided_by", "");
-  e.next();
 }, "profile_change_requests");
 
 onRecordUpdateRequest((e) => {
@@ -67,18 +85,36 @@ onRecordUpdateRequest((e) => {
   if (from !== "new") throw new BadRequestError("По этому запросу уже есть решение.");
 
   if (z.isAdmin(e)) r.set("decided_by", e.auth.id);
-  e.next();
+  if (to !== "approved") return e.next();
 
-  // Одобрено — переносим новые данные в компанию.
-  if (to === "approved") {
-    const changes = JSON.parse(toString(r.get("changes")));
-    const company = e.app.findRecordById("companies", r.getString("company"));
-    for (const k of Object.keys(changes)) {
-      if (z.COMPANY_REQUEST_FIELDS.indexOf(k) === -1) continue;
-      const v = changes[k];
-      company.set(k, v !== null && typeof v === "object" && "new" in v ? v.new : v);
-    }
-    e.app.save(company);
+  // Одобрено: сначала меняем компанию, потом отмечаем заявку, одной операцией. Новые данные не подошли (ИНН успел занять
+  // другой) — заявка остаётся новой, и сотрудник видит почему. Раньше она отмечалась одобренной, а компания не менялась.
+  const app = e.app;
+  try {
+    app.runInTransaction((tx) => {
+      e.app = tx;
+      if (tx.findRecordById("profile_change_requests", r.id).getString("status") !== "new") {
+        throw new BadRequestError("По этому запросу уже есть решение.");
+      }
+      const changes = JSON.parse(toString(r.get("changes")));
+      const company = tx.findRecordById("companies", r.getString("company"));
+      for (const k of Object.keys(changes)) {
+        if (z.COMPANY_REQUEST_FIELDS.indexOf(k) === -1) continue;
+        const v = changes[k];
+        company.set(k, v !== null && typeof v === "object" && "new" in v ? v.new : v);
+      }
+      if (z.innTaken(tx, company.getString("inn"), company.id)) {
+        throw new BadRequestError("Такой ИНН уже есть у другой компании. Данные не изменены: отклоните заявку и напишите причину.");
+      }
+      try {
+        tx.save(company);
+      } catch (_) {
+        throw new BadRequestError("Новые данные не подошли, компания не изменена. Отклоните заявку и напишите причину.");
+      }
+      e.next();
+    });
+  } finally {
+    e.app = app;
   }
 }, "profile_change_requests");
 

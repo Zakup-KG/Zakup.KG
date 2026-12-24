@@ -433,7 +433,7 @@ function importRows(rows, list) {
     if (p) {
       if (seen[p.id]) { bad.push({ line, name, why: 'повтор строки ' + seen[p.id] }); return; }
       seen[p.id] = line;
-      const u = { p, price, avail: avail == null || (p.photos || []).length < 2 ? p.in_stock : avail };
+      const u = { p, price, avail: avail == null || (avail && !(p.photos || []).length) ? p.in_stock : avail };
       if (u.price !== p.price || u.avail !== p.in_stock) upd.push(u); else same++;
       return;
     }

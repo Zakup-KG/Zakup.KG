@@ -17,6 +17,15 @@ bool isNew(J p) => DateTime.now().difference(toDate(p['created']) ?? DateTime(20
 String supName(J p) => '${ex(p, 'supplier')['name'] ?? ''}';
 const VISIBLE = 'in_stock = true && hidden = false && archived = false';
 String searchFilter(String q) => pf('(name ~ {:q} || barcode ~ {:q})', {'q': q});
+const ORDER_MAX = 499; // товаров в одном заказе: пакет на сервере — до 500 запросов
+
+/// Товары по номерам записей. Частями: длина условия в запросе ограничена, и большая корзина целиком не помещалась.
+Future<List<J>> productsByIds(List<String> ids) async {
+  final parts = [for (var i = 0; i < ids.length; i += 50) ids.sublist(i, i + 50 > ids.length ? ids.length : i + 50)];
+  final r = await Future.wait(parts.map((x) => pb.collection('products').getFullList(filter: x.map((id) => pf('id = {:id}', {'id': id})).join(' || '), expand: 'supplier')));
+  return [for (final list in r) for (final p in list) p.toJson()];
+}
+
 void remember(Iterable<J> list) { for (final p in list) { app.prod['${p['id']}'] = p; } }
 
 // ---------- Карточка товара в списке ----------
@@ -396,9 +405,10 @@ class _CartScreenState extends State<CartScreen> {
 
   // Обновить цены и наличие: товар мог закончиться или подорожать
   Future<bool> load() async {
+    if (!sending && app.sendingOrders.isNotEmpty && (await app.settleSent()).isNotEmpty) toast(tr('Заказ уже отправлен, он в разделе «Заказы»'));
     final need = app.cart.map((c) => c.pid).toList();
     if (need.isEmpty) return true;
-    final fresh = (await pb.collection('products').getFullList(filter: need.map((id) => pf('id = {:id}', {'id': id})).join(' || '), expand: 'supplier')).map((r) => r.toJson()).toList();
+    final fresh = await productsByIds(need);
     for (final id in need) {
       if (!fresh.any((p) => p['id'] == id)) app.prod[id] = {...(app.prod[id] ?? {'id': id, 'name': 'Товар', 'pack_type': 'piece', 'price': 0}), 'in_stock': false, 'gone': true};
     }
@@ -422,13 +432,20 @@ class _CartScreenState extends State<CartScreen> {
   Future<void> send() async {
     if (!app.flag('accept_orders')) return toast(tr('Приём заказов временно остановлен'));
     setState(() => sending = true);
+    final made = await app.settleSent(), failed = <String>[];
     final groups = <String, List<CartItem>>{};
     for (final c in app.cart.where(ok)) {
       groups.putIfAbsent('${app.prod[c.pid]!['supplier']}', () => []).add(c);
     }
-    final made = <String>[], failed = <String>[];
     for (final e in groups.entries) {
-      final rows = e.value, urgent = app.flag('urgent_orders') && rows.any((c) => c.urgent), id = newId();
+      final rows = e.value, urgent = app.flag('urgent_orders') && rows.any((c) => c.urgent);
+      final before = app.sendingOrders[e.key], id = before is Map ? '${before['id']}' : newId();
+      final sup = supName(app.prod[rows.first.pid]!), name = sup.isEmpty ? tr('поставщик') : sup;
+      if (rows.length > ORDER_MAX) {
+        failed.add('$name: ${tr('в одном заказе не больше 499 товаров, отправьте его частями')}');
+        continue;
+      }
+      await app.setSending(e.key, {'id': id, 'q': {for (final c in rows) c.pid: c.q}});
       try {
         final b = pb.createBatch();
         b.collection('orders').create(body: {'id': id, 'shop': app.co!['id'], 'supplier': e.key, 'urgent': urgent, 'payment': app.payMode, 'wanted_date': urgent ? dateValue(todayISO()) : ''});
@@ -438,9 +455,20 @@ class _CartScreenState extends State<CartScreen> {
         await b.send();
         made.add(id);
         app.cart.removeWhere(rows.contains);
+        await app.setSending(e.key, null);
       } catch (ex) {
-        failed.add('${supName(app.prod[rows.first.pid]!).isEmpty ? tr('поставщик') : supName(app.prod[rows.first.pid]!)}: ${errText(ex)}');
-        if (errStatus(ex) == 401) return;
+        final st = errStatus(ex);
+        if (st == 401) return;
+        // Ответа нет — даём связи секунду и спрашиваем, дошёл ли заказ
+        if (st < 400) await Future<void>.delayed(const Duration(seconds: 1));
+        final there = await app.arrived(e.key);
+        if (there == true) {
+          made.add(id);
+          continue;
+        }
+        // Сервер отказал (цена, наличие): заказа нет, в следующий раз — новый номер
+        if (there == false && st >= 400 && st < 500) await app.setSending(e.key, null);
+        failed.add('$name: ${errText(ex)}');
       }
     }
     app.saveCart();

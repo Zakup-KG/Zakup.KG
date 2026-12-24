@@ -137,6 +137,10 @@ onRecordUpdateRequest((e) => {
     r.set("paid_at", r.getBool("paid") ? new DateTime() : "");
   }
 
+  if (from === "new" && to === "in_work" && e.app.findRecordById("companies", r.getString("shop")).getString("status") === "blocked") {
+    throw new BadRequestError("Магазин заблокирован Zakup.KG, принять заказ нельзя.");
+  }
+
   const courierId = r.getString("courier");
   if (courierId !== old.getString("courier")) {
     if (to === "delivered" || to === "rejected") {
@@ -147,6 +151,7 @@ onRecordUpdateRequest((e) => {
       if (courier.getString("role") !== "courier" || courier.getString("company") !== r.getString("supplier")) {
         throw new BadRequestError("Это не доставщик этого поставщика.");
       }
+      if (courier.getBool("blocked")) throw new BadRequestError("Этот доставщик заблокирован. Выберите другого.");
       r.set("courier_name", courier.getString("name"));
     } else {
       r.set("courier_name", "");
@@ -226,9 +231,19 @@ onRecordCreateRequest((e) => {
   const vUnit = product.getString("volume_unit");
   r.set("volume_text", volume ? String(volume) + " " + (z.VOLUME_UNIT[vUnit] || vUnit) : "");
 
-  e.next();
-
-  z.recalcOrderTotal(e.app, order.id);
+  // Сумму считаем один раз, после всех строк. В пакете следующий запрос выполняется внутри e.next() предыдущего, поэтому
+  // после e.next() первой строки в базе уже весь заказ. Раньше сумма пересчитывалась после каждой строки, и каждое
+  // изменение заказа рассылалось всем, кто на связи.
+  const batch = e.requestInfo().context === "batch";
+  const store = e.app.store(), key = "order-total:" + order.id;
+  if (batch && store.has(key)) return e.next();
+  if (batch) store.set(key, true);
+  try {
+    e.next();
+    z.recalcOrderTotal(e.app, order.id);
+  } finally {
+    if (batch) store.remove(key);
+  }
 }, "order_items");
 
 // Поставщик убрал строку — сумма пересчитывается.

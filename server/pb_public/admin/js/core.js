@@ -74,6 +74,7 @@ export function errText(err) {
   if (err.status === 401) return 'Сеанс закончился, войдите снова';
   if (err.status === 403) return 'Нет доступа';
   if (err.status === 404) return 'Запись не найдена';
+  if (err.status === 429) return 'Слишком много попыток. Подождите минуту и попробуйте снова';
   const data = err.response && err.response.data;
   if (data && typeof data === 'object') {
     const first = Object.values(data)[0];

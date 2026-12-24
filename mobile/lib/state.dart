@@ -197,6 +197,61 @@ class AppState extends ChangeNotifier {
     saveCart();
   }
 
+  // ---------- Отправка заказа без дублей ----------
+  // Связь может оборваться, когда сервер заказ уже принял, а ответ не дошёл. Поэтому номер записи заказа и его товары
+  // запоминаем до отправки: { <поставщик>: { id, q: { <товар>: <количество> } } }. Ещё одно нажатие отправляет заказ с тем же
+  // номером, второй такой сервер не примет, а дошедший находим по номеру и убираем его товары из корзины. Так же — на сайте.
+  String get _sendKey => 'zk-send-$uid';
+  J get sendingOrders {
+    try {
+      return J.from(jsonDecode(prefs.getString(_sendKey) ?? '{}') as Map);
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> setSending(String supplier, J? v) async {
+    final p = sendingOrders;
+    if (v == null) {
+      p.remove(supplier);
+    } else {
+      p[supplier] = v;
+    }
+    await (p.isEmpty ? prefs.remove(_sendKey) : prefs.setString(_sendKey, jsonEncode(p)));
+  }
+
+  /// Убрать из корзины товары, которые ушли в заказ (столько, сколько в нём было).
+  void takeFromCart(Map q) {
+    for (final c in cart) {
+      c.q -= (q[c.pid] as num? ?? 0).toInt();
+    }
+    cart.removeWhere((c) => c.q <= 0);
+    saveCart();
+  }
+
+  /// Дошёл ли заказ: true — он на сервере, false — его там нет, null — узнать не вышло.
+  Future<bool?> arrived(String supplier) async {
+    final s = sendingOrders[supplier];
+    if (s is! Map) return false;
+    try {
+      await pb.collection('orders').getOne('${s['id']}', fields: 'id');
+    } catch (e) {
+      return errStatus(e) == 404 ? false : null;
+    }
+    await setSending(supplier, null);
+    takeFromCart(s['q'] as Map? ?? {});
+    return true;
+  }
+
+  /// Дошедшие заказы прошлых попыток: их номера записей.
+  Future<List<String>> settleSent() async {
+    final p = sendingOrders, ids = <String>[];
+    for (final e in p.entries) {
+      if (await arrived(e.key) == true) ids.add('${(e.value as Map)['id']}');
+    }
+    return ids;
+  }
+
   CartItem? inCart(String pid) {
     for (final c in cart) {
       if (c.pid == pid) return c;
