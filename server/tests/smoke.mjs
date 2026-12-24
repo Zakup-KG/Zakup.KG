@@ -529,6 +529,9 @@ console.log("Исправления после аудита");
   ok(await sub([topic({ filter: "inn ~ '1%'" })]) === 400 && await sub([topic({ expand: "products_via_supplier" })]) === 400 && await sub(["orders/*", "companies/*"]) === 204,
     "подписка с условием не принимается, обычная работает");
   live.abort();
+
+  // Дальше рассылки: эти компании в них не участвуют, получатели — те же, что раньше
+  for (const x of [S, A, B]) await update("companies", x.company.id, { status: "blocked", block_reason: "конец проверки" }, su);
 }
 
 console.log("Сжатие ответов: страницы читаются");
