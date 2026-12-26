@@ -1,6 +1,6 @@
 // Заказы: все заказы приложения, долги, отмена заказа командой Zakup.KG.
 import {
-  pb, $, esc, tag, muted, count, and, or, byCompany, f, act, rerender, takeTab, debounce, fmtAgo, fmtDate, fmtDateTime, fmtMoney, fmtPhone, toDate, waitText,
+  pb, $, esc, tag, muted, count, and, or, byCompany, like, f, act, rerender, takeTab, debounce, fmtAgo, fmtDate, fmtDateTime, fmtMoney, fmtPhone, toDate, waitText,
   tabs, searchBox, moreRow, emptyRow, drawer, drawerLoading, drawerWants, reasonModal, orderTag, payTag, orderNo, errText
 } from '../core.js';
 import { openCompany } from './companies.js';
@@ -21,7 +21,7 @@ async function searchFilter() {
   if (!st.q) return '';
   const n = st.q.replace(/^№\s*/, '');
   if (/^\d+$/.test(n)) return f('number = {:n}', { n: +n });
-  return or(f('courier_name ~ {:q}', { q: st.q }), await byCompany(st.q, 'shop', 'supplier'));
+  return or(like(st.q, 'courier_name'), await byCompany(st.q, 'shop', 'supplier'));
 }
 
 async function load() {
@@ -77,7 +77,7 @@ export async function openOrder(id) {
   if (o.accepted_at) hist.push(['Поставщик принял', fmtDateTime(o.accepted_at), '']);
   if (o.delivered_at) hist.push(['Доставлен' + (o.courier_name ? ', ' + o.courier_name : ''), fmtDateTime(o.delivered_at), '']);
   if (o.paid_at) hist.push(['Оплата отмечена', fmtDateTime(o.paid_at), '']);
-  if (o.status === 'rejected') hist.push([o.reject_reason ? 'Поставщик отклонил: ' + (o.expand?.reject_reason?.text || '') : 'Отменён Zakup.KG', [o.reject_comment, fmtDateTime(o.updated)].filter(Boolean).join(', '), 'red']);
+  if (o.status === 'rejected') hist.push([o.shop_cancelled ? 'Магазин отменил заказ' : o.reject_reason ? 'Поставщик отклонил: ' + (o.expand?.reject_reason?.text || '') : 'Отменён Zakup.KG', [o.shop_cancelled ? '' : o.reject_comment, fmtDateTime(o.updated)].filter(Boolean).join(', '), 'red']);
   const head = '<h3>Заказ № ' + orderNo(o.number) + '</h3><div class="row" style="margin-top:6px">' + orderTag(o) + payTag(o).replace('<span class="muted">—</span>', '') + '</div>';
   const body = '<div class="sec"><h4>Стороны</h4><div class="kv"><span>Магазин</span><span><button class="linkbtn" data-co2="' + shop.id + '">' + esc(shop.name) + '</button></span><span>Поставщик</span><span><button class="linkbtn" data-co2="' + sup.id + '">' + esc(sup.name) + '</button></span>' +
     '<span>Оплата</span><span>' + (o.payment === 'defer' ? 'В отсрочку на 15 дн.' : 'Сразу при получении') + '</span>' +

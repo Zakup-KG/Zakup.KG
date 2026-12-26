@@ -2,7 +2,7 @@
 import {
   pb, S, R, $, $$, esc, fmt, toast, sheet, closeSheet, go, push, back, nav, renderNav, store, errText, act,
   items, lineSum, qtyText, orderNo, toDate, isoOf, addDays, dayDiff, dm, dmy, hm, ago, shopOf, supOf, prodPhoto, zimg, emptyBox, loadingBox, errorBox,
-  fmtPhone, ph9, phoneMask, fullPhone, initials, photoURL, loadScript, download, posWord, plural, ORDER_EXPAND
+  fmtPhone, ph9, phoneMask, fullPhone, initials, photoURL, loadScript, download, posWord, plural, ORDER_EXPAND, lineName
 } from './core.js';
 import { loadDocs, docHTML, DOC_KINDS } from './auth.js';
 
@@ -14,7 +14,7 @@ export function itemRows(o, edit, out) {
   out = out || new Set();
   return items(o).map(l => {
     const off = out.has(l.id), p = l.expand && l.expand.product;
-    return '<div class="item' + (off ? ' out' : '') + '">' + zimg(prodPhoto(p), prodPhoto(p, '600x0'), l.name, 'sm') + '<span class="grow"><span class="bold" style="font-size:14px">' + esc(l.name) + (l.volume_text ? ', ' + esc(l.volume_text) : '') + '</span><span class="xs muted">' +
+    return '<div class="item' + (off ? ' out' : '') + '">' + zimg(prodPhoto(p), prodPhoto(p, '600x0'), l.name, 'sm') + '<span class="grow"><span class="bold" style="font-size:14px">' + esc(lineName(l)) + '</span><span class="xs muted">' +
       (off ? 'Нет в наличии' : qtyText(l) + ' × ' + fmt(l.price) + ' с') + '</span></span>' +
       (edit ? '<button type="button" class="out-btn' + (off ? ' on' : '') + '" data-out="' + l.id + '" aria-pressed="' + off + '">' + (off ? 'Вернуть' : 'Нет') + '</button>' : '<span class="i-sum">' + fmt(lineSum(l)) + ' с</span>') + '</div>';
   }).join('');
@@ -133,7 +133,7 @@ export function invoiceCard(o) {
     '<div class="inv-parties"><div class="inv-party"><span class="xs muted bold">Поставщик</span><span class="bold">' + esc(sup.name || '') + '</span><span class="xs muted">ИНН ' + esc(sup.inn || '') + '<br>' + esc(sup.address || '') + '</span></div>' +
     '<div class="inv-party"><span class="xs muted bold">Получатель</span><span class="bold">' + esc(s.name || '') + '</span><span class="xs muted">ИНН ' + esc(s.inn || '') + '<br>' + esc(s.address || '') + '</span></div></div>' +
     '<table class="inv-t"><thead><tr><th>№</th><th>Наименование</th><th class="r">Кол-во</th><th class="r">Цена</th><th class="r">Сумма</th></tr></thead><tbody>' +
-    list.map((l, k) => '<tr><td>' + (k + 1) + '</td><td>' + esc(l.name) + (l.volume_text ? ', ' + esc(l.volume_text) : '') + '</td><td class="r">' + qtyText(l) + '</td><td class="r">' + fmt(l.price) + '</td><td class="r">' + fmt(lineSum(l)) + '</td></tr>').join('') +
+    list.map((l, k) => '<tr><td>' + (k + 1) + '</td><td>' + esc(lineName(l)) + '</td><td class="r">' + qtyText(l) + '</td><td class="r">' + fmt(l.price) + '</td><td class="r">' + fmt(lineSum(l)) + '</td></tr>').join('') +
     '<tr class="tot"><td></td><td>Итого</td><td></td><td></td><td class="r">' + fmt(sum) + '</td></tr></tbody></table>' +
     '<div class="inv-sign"><div><span class="xs muted">' + (o.status === 'delivered' ? 'Доставил' : 'Доставщик') + '</span><span class="small bold">' + esc(o.courier_name || '—') + '</span><span class="line"></span></div><div><span class="xs muted">Принял</span><span class="small bold">Магазин</span><span class="line"></span></div></div></div>';
 }
@@ -373,13 +373,17 @@ $('#db-body').addEventListener('click', async e => {
 });
 
 // ---------- Поддержка ----------
+// WhatsApp и звонок: в окне поддержки и на входе, если вход закрыт
+R.supportLinks = () => {
+  const d = ph9(SUPPORT_PHONE);
+  return '<a class="btn lg ghost" href="https://wa.me/996' + d + '?text=' + encodeURIComponent('Здравствуйте! Вопрос по Zakup.KG') + '" target="_blank" rel="noopener" style="text-decoration:none"><svg viewBox="0 0 24 24" style="width:22px;height:22px"><use href="#i-wa"/></svg>Написать в WhatsApp</a>' +
+    '<a class="btn lg ghost" href="tel:+996' + d + '" style="text-decoration:none"><svg class="ic"><use href="#i-call"/></svg>Позвонить ' + fmtPhone(SUPPORT_PHONE) + '</a>';
+};
 document.addEventListener('click', e => {
   if (!e.target.closest('[data-support]')) return;
-  const d = ph9(SUPPORT_PHONE);
   sheet('<span class="h2">Служба поддержки</span><span class="small muted" style="text-align:center">Ежедневно с 9:00 до 21:00</span>' +
     '<button type="button" class="btn lg" id="sp-open"><svg class="ic"><use href="#i-help"/></svg>Написать в чат поддержки</button>' +
-    '<a class="btn lg ghost" href="https://wa.me/996' + d + '?text=' + encodeURIComponent('Здравствуйте! Вопрос по Zakup.KG') + '" target="_blank" rel="noopener" style="text-decoration:none"><svg viewBox="0 0 24 24" style="width:22px;height:22px"><use href="#i-wa"/></svg>Написать в WhatsApp</a>' +
-    '<a class="btn lg ghost" href="tel:+996' + d + '" style="text-decoration:none"><svg class="ic"><use href="#i-call"/></svg>Позвонить ' + fmtPhone(SUPPORT_PHONE) + '</a>' +
+    R.supportLinks() +
     '<button type="button" class="btn lg ghost" data-close>Закрыть</button>');
   $('#sp-open').onclick = () => { closeSheet(); renderSupport(); push('s-support'); };
 });

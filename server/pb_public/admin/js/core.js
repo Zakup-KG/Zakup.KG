@@ -175,10 +175,20 @@ export const moreRow = (shown, total, cols) => total > shown ? '<tr style="curso
 export const emptyRow = (cols, t) => '<tr style="cursor:default"><td colspan="' + cols + '" class="empty">' + (t || 'Ничего не найдено') + '</td></tr>';
 export const loadingCard = () => '<div class="card"><div class="mt-load">Загружаем…</div></div>';
 export const errorCard = ex => '<div class="card"><div class="empty">Не удалось загрузить: ' + esc(errText(ex)) + '</div><button class="btn ghost sm" data-retry style="align-self:center">Повторить</button></div>';
+// Поиск. База различает большие и маленькие русские буквы, поэтому у товаров, компаний и пользователей сервер хранит
+// название маленькими буквами в поле search (pb_hooks/lib/search.js), и запрос готовим так же.
+export const plain = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/ү/g, 'у').replace(/ө/g, 'о').replace(/ң/g, 'н').replace(/[«»"“”„]/g, '').replace(/\s+/g, ' ').trim();
+export const bySearch = q => pb.filter('search ~ {:q}', { q: plain(q) });
+// Для остальных полей (адрес, категория, журнал) ищем каждое слово в разных написаниях: как ввели, маленькими, с большой, большими.
+export function like(q, ...fields) {
+  const forms = w => { const low = w.toLowerCase(); return [...new Set([w, low, low.charAt(0).toUpperCase() + low.slice(1), w.toUpperCase()])]; };
+  const words = q.split(/\s+/).filter(Boolean).slice(0, 5).map(forms);
+  return fields.map(x => '(' + words.map(fs => '(' + fs.map(v => pb.filter(x + ' ~ {:v}', { v })).join(' || ') + ')').join(' && ') + ')').join(' || ');
+}
 // Условие «название компании похоже на q» для фильтра: сначала находим компании, потом сравниваем по их id.
 // Искать сразу по supplier.name нельзя: на десятках тысяч заказов такой запрос занимал полминуты.
 export async function byCompany(q, ...fields) {
-  const r = await pb.collection('companies').getList(1, 40, { filter: pb.filter('name ~ {:q}', { q }), fields: 'id', skipTotal: true });
+  const r = await pb.collection('companies').getList(1, 40, { filter: bySearch(q), fields: 'id', skipTotal: true });
   return r.items.map(c => fields.map(x => x + " = '" + c.id + "'").join(' || '));
 }
 // Склеить условия через «или».
@@ -191,7 +201,7 @@ export const ROLE = { shop: 'Магазин', supplier: 'Поставщик', co
 export const CO_TYPE = { supplier: 'Поставщик', shop: 'Магазин' };
 export const coTag = s => s === 'active' ? tag('Работает', 'green') : s === 'pending' ? tag('На проверке', 'amber') : tag('Заблокирована', 'red');
 export const ORDER_ST = { new: ['Новый', 'blue'], in_work: ['В работе', 'amber'], delivered: ['Доставлен', 'green'], rejected: ['Отказ', 'red'] };
-export const orderTag = o => tag(ORDER_ST[o.status][0], ORDER_ST[o.status][1]) + (o.urgent ? ' ' + tag('Срочно', 'red', 'i-fire') : '');
+export const orderTag = o => (o.shop_cancelled ? tag('Отменён', 'red') : tag(ORDER_ST[o.status][0], ORDER_ST[o.status][1])) + (o.urgent ? ' ' + tag('Срочно', 'red', 'i-fire') : '');
 export const payTag = o => o.status !== 'delivered' ? muted('—') : o.paid ? tag('Оплачен', 'green') : tag('Долг', 'red');
 export const orderNo = n => String(n || '').padStart(4, '0');
 

@@ -99,6 +99,10 @@ class _HomeShellState extends State<HomeShell> {
             bottomNavigationBar: NavigationBar(
               selectedIndex: idx,
               onDestinationSelected: pick,
+              // Кыргызские названия длиннее («Буйрутмалар»): на узком экране чуть мельче, чтобы слово не переносилось
+              labelTextStyle: lang == 'ky' && MediaQuery.of(context).size.width / ts.length < 80
+                  ? WidgetStateProperty.resolveWith((st) => NavigationBarTheme.of(context).labelTextStyle!.resolve(st)!.copyWith(fontSize: 10, letterSpacing: -.35))
+                  : null,
               destinations: [
                 for (final t in ts)
                   NavigationDestination(

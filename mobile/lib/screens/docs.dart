@@ -145,10 +145,17 @@ Future<Uint8List> invoicePdf(J o) async {
       ]));
   final doc = pw.Document(title: '${tr('Накладная №')} ${orderNo(o['number'])}', author: 'Zakup.KG', theme: theme);
   final when = '${o['accepted_at'] ?? ''}'.isNotEmpty ? o['accepted_at'] : o['created'];
-  doc.addPage(pw.Page(
+  // Много товаров — несколько страниц: на одной странице длинная таблица раньше пропадала целиком, вместе с «Итого»
+  doc.addPage(pw.MultiPage(
     pageFormat: PdfPageFormat.a5,
     margin: const pw.EdgeInsets.all(24),
-    build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+    maxPages: 200,
+    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+    footer: (c) => pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
+      pw.Text(c.pagesCount > 1 ? '${c.pageNumber} / ${c.pagesCount}' : '', style: st(7, c: mut)),
+      pw.Text('Zakup.KG', style: st(7, c: mut)),
+    ]),
+    build: (_) => [
       pw.Row(children: [pw.Expanded(child: pw.Text('${sup['name'] ?? ''}', style: st(13, b: true, c: gr))), pw.Text('№ ${orderNo(o['number'])}', style: st(9, c: mut))]),
       pw.SizedBox(height: 6),
       pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
@@ -168,22 +175,23 @@ Future<Uint8List> invoicePdf(J o) async {
         headerDecoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(color: ln))),
         rowDecoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(color: ln, width: .5))),
         cellAlignments: {0: pw.Alignment.centerLeft, 1: pw.Alignment.centerLeft, 2: pw.Alignment.centerRight, 3: pw.Alignment.centerRight, 4: pw.Alignment.centerRight},
-        columnWidths: {0: const pw.FixedColumnWidth(18), 1: const pw.FlexColumnWidth(3), 2: const pw.FlexColumnWidth(1.2), 3: const pw.FlexColumnWidth(1.1), 4: const pw.FlexColumnWidth(1.3)},
+        columnWidths: {0: const pw.FixedColumnWidth(26), 1: const pw.FlexColumnWidth(3), 2: const pw.FlexColumnWidth(1.2), 3: const pw.FlexColumnWidth(1.1), 4: const pw.FlexColumnWidth(1.3)},
         headers: ['№', tr('Наименование'), tr('Кол-во'), tr('Цена'), tr('Сумма')],
         data: [
           for (var k = 0; k < list.length; k++)
-            ['${k + 1}', '${list[k]['name']}${'${list[k]['volume_text'] ?? ''}'.isNotEmpty ? ', ${list[k]['volume_text']}' : ''}', tr(qtyText(list[k])), fmt(numOf(list[k]['price'])), fmt(lineSum(list[k]))],
+            ['${k + 1}', lineName(list[k]), tr(qtyText(list[k])), fmt(numOf(list[k]['price'])), fmt(lineSum(list[k]))],
         ],
       ),
-      pw.SizedBox(height: 6),
-      pw.Row(children: [pw.Expanded(child: pw.Text(tr('Итого'), style: st(10, b: true))), pw.Text(fmt(sum), style: st(10, b: true))]),
-      pw.SizedBox(height: 4),
-      pw.Text('${tr('Оплата')}: ${tr(payWay(o)).toLowerCase()}', style: st(8, c: mut)),
-      pw.SizedBox(height: 18),
-      pw.Row(children: [sign(o['status'] == 'delivered' ? 'Доставил' : 'Доставщик', '${o['courier_name'] ?? ''}'.isEmpty ? '—' : '${o['courier_name']}'), pw.SizedBox(width: 16), sign('Принял', tr('Магазин'))]),
-      pw.Spacer(),
-      pw.Text('Zakup.KG', style: st(7, c: mut), textAlign: pw.TextAlign.right),
-    ]),
+      // Итог, оплата и подписи — одним куском, чтобы не разрывались между страницами
+      pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+        pw.SizedBox(height: 6),
+        pw.Row(children: [pw.Expanded(child: pw.Text(tr('Итого'), style: st(10, b: true))), pw.Text(fmt(sum), style: st(10, b: true))]),
+        pw.SizedBox(height: 4),
+        pw.Text('${tr('Оплата')}: ${tr(payWay(o)).toLowerCase()}', style: st(8, c: mut)),
+        pw.SizedBox(height: 18),
+        pw.Row(children: [sign(o['status'] == 'delivered' ? 'Доставил' : 'Доставщик', '${o['courier_name'] ?? ''}'.isEmpty ? '—' : '${o['courier_name']}'), pw.SizedBox(width: 16), sign('Принял', tr('Магазин'))]),
+      ]),
+    ],
   ));
   return doc.save();
 }

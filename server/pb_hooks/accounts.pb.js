@@ -60,6 +60,24 @@ onRecordAuthRequest((e) => {
   e.next();
 }, "users", "admins");
 
+// Вход закрыт администратором — сразу говорим причину. Только тому, кто ввёл верный пароль: чужому по номеру телефона
+// ничего не сообщаем.
+onRecordAuthWithPasswordRequest((e) => {
+  const u = e.record;
+  if (u) {
+    let why = null;
+    if (u.getBool("blocked")) why = u.getString("block_reason");
+    else if (u.getString("company")) {
+      const c = e.app.findRecordById("companies", u.getString("company"));
+      if (c.getString("status") === "blocked") why = c.getString("block_reason");
+    }
+    if (why !== null && u.validatePassword(e.password)) {
+      throw new ForbiddenError("Вход закрыт Zakup.KG." + (why ? " Причина: " + why : ""));
+    }
+  }
+  e.next();
+}, "users");
+
 // ---------- Компании ----------
 onRecordCreateRequest((e) => {
   const z = require(`${__hooks}/lib/zakup.js`);
@@ -113,8 +131,6 @@ onRecordCreateRequest((e) => {
     e.record.set("supplier", e.auth.getString("company"));
     e.record.set("hidden", false);
     e.record.set("hidden_reason", "");
-    // Старую цену ставит сервер при смене цены, у нового товара её нет.
-    e.record.set("old_price", 0);
   }
   const supplier = e.app.findRecordById("companies", e.record.getString("supplier"));
   if (supplier.getString("type") !== "supplier") {

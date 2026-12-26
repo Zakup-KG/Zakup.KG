@@ -3,7 +3,8 @@ import {
   pb, S, R, $, $$, esc, fmt, toast, sheet, closeSheet, go, push, back, nav, renderNav, openTab, errText, act, confirmSheet, working,
   items, orderNo, dm, dmy, hm, ago, dLong, todayISO, addDays, dateValue, isoOf, dayDiff, dayWord, shopOf, pillOf, rejectText, ORDER_EXPAND,
   TYPE, VOL_U, volText, nameVol, prodPhoto, photoURL, zimg, emptyBox, loadingBox, errorBox, moreBtn, view, plural, posWord,
-  fmtPhone, ph9, phoneMask, fullPhone, initials, shortName, callBtns, loadScript, catName
+  fmtPhone, ph9, phoneMask, fullPhone, initials, shortName, callBtns, loadScript, catName,
+  lineName, searchFilter, tooOften
 } from './core.js';
 import { itemRows, liveItems, liveSum, payBlock, invoiceBlock, prepareInv, hasInvoice } from './common.js';
 import { trText } from './i18n.js';
@@ -102,7 +103,7 @@ function renderOrder() {
     else { bar.innerHTML = '<button type="button" class="btn lg" data-assign><svg class="ic"><use href="#i-truck"/></svg>Назначить доставщика</button>'; bar.hidden = false; }
   } else if (o.status === 'rejected') {
     const r = rejectText(o);
-    h += '<div class="info-line red rise"><svg class="ic"><use href="#i-x"/></svg>' + (r.admin ? 'Отменён Zakup.KG: ' : 'Отклонён: ') + esc(r.text) + '</div>';
+    h += '<div class="info-line red rise"><svg class="ic"><use href="#i-x"/></svg>' + (r.shop ? 'Магазин отменил заказ' : r.admin ? 'Отменён Zakup.KG: ' : 'Отклонён: ') + esc(r.text) + '</div>';
     bar.hidden = true; bar.innerHTML = '';
   } else {
     h += '<div class="info-line grey rise"><svg class="ic"><use href="#i-check"/></svg>Доставлено ' + dmy(o.delivered_at) + ' в ' + hm(o.delivered_at) + '</div>' + courierBlock(o, 'Доставил', false) + invoiceBlock(o);
@@ -184,7 +185,7 @@ async function renderProducts(keep) {
   if (!keep) pPage = 1;
   const q = ($('#p-search').value || '').trim(), box = $('#p-list');
   const f = ['archived = false', S.co ? pb.filter('supplier = {:s}', { s: S.co.id }) : ''];
-  if (q) f.push(pb.filter('(name ~ {:q} || barcode ~ {:q})', { q }));
+  if (q) f.push(searchFilter(q));
   try {
     const res = await pb.collection('products').getList(1, pPage * 40, { filter: f.filter(Boolean).join(' && '), sort: '-created' });
     pList = res.items; pTotal = res.totalItems;
@@ -293,7 +294,7 @@ $('#ed-unit').addEventListener('click', e => { const b = e.target.closest('[data
 $('#ed-ret').addEventListener('click', () => { ed.ret = !ed.ret; renderEditor(); });
 $('#ed-avail').addEventListener('click', () => { ed.avail = !ed.avail; renderEditor(); });
 $$('#ed-price, #ed-pack').forEach(i => i.addEventListener('input', () => { i.value = i.value.replace(/\D/g, '').slice(0, 7); }));
-$('#ed-code').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 13); });
+$('#ed-code').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 14); });
 $('#ed-vol').addEventListener('input', e => { e.target.value = e.target.value.replace(/[^\d.,]/g, '').slice(0, 7); });
 $('#ed-form').addEventListener('submit', async e => {
   e.preventDefault();
@@ -302,7 +303,7 @@ $('#ed-form').addEventListener('submit', async e => {
   const T = TYPE[ed.type], pack = T.packL ? parseInt($('#ed-pack').value, 10) : 1, errs = [];
   if (!ed.photos.length) errs.push('добавьте минимум 1 фото');
   if (!name) errs.push('укажите наименование');
-  if (code && code.length !== 13) errs.push('штрихкод EAN-13 — 13 цифр');
+  if (code && (code.length < 8 || code.length > 14)) errs.push('штрихкод — от 8 до 14 цифр');
   if (!ed.cat) errs.push('выберите категорию');
   if (T.packL && !(pack > 0)) errs.push('укажите кол-во в упаковке');
   if (!(volN > 0)) errs.push('укажите объём или вес');
@@ -340,7 +341,7 @@ $('#ed-del').addEventListener('click', () => {
 
 // ---------- Прайс из Excel ----------
 // Шаблон = текущий прайс поставщика. Товар из файла ищем по штрихкоду, затем по названию с объёмом,
-// затем по одному названию. Найденным меняем цену, старую цену и наличие; ненайденные добавляем.
+// затем по одному названию. Найденным меняем цену и наличие; ненайденные добавляем.
 // Новые товары сохраняются скрытыми: магазины увидят их, когда поставщик добавит фото и включит «В наличии».
 // Товару без фото наличие из файла не включаем: без фото товар магазинам не показывается.
 const IMP_COLS = ['Название', 'Штрихкод', 'Объём', 'Ед. объёма', 'Фасовка', 'Кол-во в упаковке', 'Цена', 'Категория', 'В наличии'];
@@ -489,8 +490,11 @@ async function saveImport(needCat) {
   let done = 0;
   for (let i = 0; i < ops.length; i += 50) {
     const b = pb.createBatch(); ops.slice(i, i + 50).forEach(f => f(b));
-    try { await b.send(); done += Math.min(50, ops.length - i); }
-    catch (ex) {
+    try {
+      // Сервер просит подождать (слишком частые запросы) — та же часть ещё раз через 3 секунды
+      for (let n = 0; ; n++) { try { await b.send(); break; } catch (ex) { if (n >= 4 || !tooOften(ex)) throw ex; await new Promise(r => setTimeout(r, 3000)); } }
+      done += Math.min(50, ops.length - i);
+    } catch (ex) {
       if (ex.status === 401) return;
       toast((done ? 'Сохранено ' + done + ' из ' + ops.length + '. ' : '') + 'Остальное не сохранилось: ' + errText(ex), true);
       closeSheet(); renderProducts(); return;
@@ -627,10 +631,10 @@ async function rpData() {
     pb.collection('orders').getFullList({ filter: "status != 'new'" + period, sort: '-created', expand: 'shop,order_items_via_order' }),
     pb.collection('orders').getFullList({ filter: "status = 'delivered' && paid = false", fields: 'total' })
   ]);
-  const done = orders.filter(o => o.status === 'delivered'), rej = orders.filter(o => o.status === 'rejected').length, work = orders.filter(o => o.status === 'in_work').length;
+  const done = orders.filter(o => o.status === 'delivered'), rej = orders.filter(o => o.status === 'rejected' && !o.shop_cancelled).length, work = orders.filter(o => o.status === 'in_work').length;
   const sum = done.reduce((a, o) => a + (+o.total || 0), 0), prods = {}, shops = {};
   done.forEach(o => {
-    items(o).forEach(l => { const k = l.name + (l.volume_text ? ', ' + l.volume_text : ''), p = prods[k] = prods[k] || { q: 0, s: 0, u: l.unit }; p.q += +l.qty; p.s += l.price * l.qty; });
+    items(o).forEach(l => { const k = lineName(l), p = prods[k] = prods[k] || { q: 0, s: 0, u: l.unit }; p.q += +l.qty; p.s += l.price * l.qty; });
     const s = shopOf(o), sh = shops[s.id] = shops[s.id] || { name: s.name || '—', n: 0, s: 0 }; sh.n++; sh.s += +o.total || 0;
   });
   return rpCache = { done, sum, rej, work, avg: done.length ? Math.round(sum / done.length) : 0, debt: debts.reduce((a, o) => a + (+o.total || 0), 0),

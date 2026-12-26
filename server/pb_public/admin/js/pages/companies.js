@@ -1,6 +1,6 @@
 // Компании: проверка новых, блокировка, запросы на изменение данных.
 import {
-  pb, $, esc, tag, muted, ic, count, and, f, act, rerender, takeTab, debounce, fmtDate, fmtAgo, fmtMoney, fmtPhone,
+  pb, $, esc, tag, muted, ic, count, and, or, bySearch, like, f, act, rerender, takeTab, debounce, fmtDate, fmtAgo, fmtMoney, fmtPhone,
   tabs, searchBox, moreRow, emptyRow, drawer, drawerLoading, drawerWants, closeDrawer, reasonModal, confirmModal, coTag, CO_TYPE, ROLE, errText
 } from '../core.js';
 
@@ -18,7 +18,7 @@ const st = { tab: 'all', q: '', limit: 50 };
 const oldNew = v => v !== null && typeof v === 'object' && 'new' in v ? [v.old, v.new] : [null, v];
 
 async function load() {
-  const search = st.q ? f('name ~ {:q} || inn ~ {:q} || address ~ {:q} || phone ~ {:q}', { q: st.q }) : '';
+  const search = st.q ? or(bySearch(st.q), f('inn ~ {:q} || phone ~ {:q}', { q: st.q }), like(st.q, 'address')) : '';
   const cur = FILTERS.find(x => x[0] === st.tab)[2];
   const [counts, list, reqs] = await Promise.all([
     Promise.all(FILTERS.map(x => count('companies', and(x[2], search)))),

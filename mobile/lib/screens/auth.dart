@@ -9,6 +9,7 @@ import '../core.dart';
 import '../i18n.dart';
 import '../state.dart';
 import '../ui.dart';
+import 'common.dart' show supportLinks;
 
 // ---------- Поле телефона: +996 и маска «500 99 16 20» ----------
 class PhoneMask extends TextInputFormatter {
@@ -35,7 +36,11 @@ Widget phoneField(TextEditingController c, {String hint = 'Номер телеф
       keyboardType: TextInputType.phone,
       textInputAction: action,
       inputFormatters: [PhoneMask()],
-      decoration: InputDecoration(prefixIcon: const ZIcon(Icons.phone_outlined), prefixText: '+996 ', hintText: tr(hint)),
+      // «+996» видно всегда, как на сайте: раньше в пустом поле на его месте была дыра, и подсказка съезжала к центру
+      decoration: InputDecoration(
+        prefixIcon: const Padding(padding: EdgeInsets.only(left: 12, right: 6), child: Row(mainAxisSize: MainAxisSize.min, children: [ZIcon(Icons.phone_outlined), Gap(12), Text('+996', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))])),
+        hintText: tr(hint),
+      ),
     );
 
 class PasswordField extends StatefulWidget {
@@ -126,6 +131,26 @@ Future<void> serverSheet(BuildContext context, {bool required = false}) {
 }
 
 // ---------- Вход ----------
+/// Вход закрыт администратором: причина приходит с сервера, рядом — связь с поддержкой.
+void closedSheet(BuildContext context, Object e) {
+  final why = RegExp(r'Причина: ([\s\S]+)').firstMatch(e is ClientException ? '${e.response['message'] ?? ''}' : '')?[1];
+  sheet(context, (c) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SheetTitle(tr('Вход закрыт')),
+        if (why != null) ...[
+          Text.rich(TextSpan(children: [
+            TextSpan(text: '${tr('Причина:')} ', style: TextStyle(color: zk(c).muted)),
+            TextSpan(text: why, style: const TextStyle(fontWeight: FontWeight.w800)),
+          ]), textAlign: TextAlign.center),
+          const Gap(8),
+        ],
+        Muted(tr('Если это ошибка или данные нужно исправить, напишите в поддержку Zakup.KG.'), align: TextAlign.center),
+        const Gap(14),
+        ...supportLinks(),
+        const Gap(8),
+        OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(tr('Закрыть'))),
+      ]));
+}
+
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
   @override
@@ -148,10 +173,12 @@ class _LoginScreenState extends State<LoginScreen> {
       if (errStatus(e) == 400 && mounted) {
         sheet(context, (c) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               SheetTitle(tr('Вход недоступен')),
-              Muted(tr('Неверный номер или пароль. Если данные верные, значит вход закрыт Zakup.KG: напишите в поддержку.'), align: TextAlign.center),
+              Muted(tr('Неверный номер или пароль. Проверьте и попробуйте ещё раз.'), align: TextAlign.center),
               const Gap(14),
               OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(tr('Понятно'))),
             ]));
+      } else if (errStatus(e) == 403 && mounted) {
+        closedSheet(context, e);
       } else {
         toast(errText(e), bad: true);
       }

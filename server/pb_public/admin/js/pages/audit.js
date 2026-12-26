@@ -1,12 +1,12 @@
 // Журнал действий сотрудников. Записи пишет сервер, изменить или удалить их нельзя.
-import { pb, esc, f, rerender, debounce, fmtDateTime, searchBox, moreRow, emptyRow } from '../core.js';
+import { pb, esc, like, rerender, debounce, fmtDateTime, searchBox, moreRow, emptyRow } from '../core.js';
 
 const st = { q: '', limit: 50 };
 
 export default {
   live: [],
   async render(root, alive) {
-    const search = st.q ? f('action ~ {:q} || target ~ {:q} || reason ~ {:q} || admin.name ~ {:q}', { q: st.q }) : '';
+    const search = st.q ? like(st.q, 'action', 'target', 'reason', 'admin.name') : '';
     const list = await pb.collection('audit_log').getList(1, st.limit, { filter: search, sort: '-created', expand: 'admin' });
     if (!alive()) return;
     root.innerHTML = '<div class="card"><div class="between"><h2>Журнал действий сотрудников</h2><span class="xs muted">записи нельзя изменить или удалить</span></div><div class="toolbar"><span class="grow"></span>' + searchBox(st.q, 'Действие, объект, сотрудник') + '</div>' +

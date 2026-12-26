@@ -224,17 +224,24 @@ void editData(BuildContext context, J? r, VoidCallback done) {
 }
 
 // ---------- Поддержка ----------
-void supportSheet(BuildContext context) {
+/// WhatsApp и звонок: в окне поддержки и на входе, если вход закрыт.
+List<Widget> supportLinks() {
   final d = ph9(SUPPORT_PHONE);
+  return [
+    OutlinedButton.icon(onPressed: () => launchUrl(Uri.parse('https://wa.me/996$d?text=${Uri.encodeComponent('Здравствуйте! Вопрос по Zakup.KG')}'), mode: LaunchMode.externalApplication), icon: const ZIcon(Icons.chat), label: Text(tr('Написать в WhatsApp'))),
+    const Gap(8),
+    OutlinedButton.icon(onPressed: () => launchUrl(Uri.parse('tel:+996$d')), icon: const ZIcon(Icons.call), label: Text('${tr('Позвонить')} ${fmtPhone(SUPPORT_PHONE)}')),
+  ];
+}
+
+void supportSheet(BuildContext context) {
   sheet(context, (c) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SheetTitle(tr('Служба поддержки')),
         Muted(tr('Ежедневно с 9:00 до 21:00'), align: TextAlign.center),
         const Gap(14),
         FilledButton.icon(onPressed: () { Navigator.pop(c); push(context, const SupportScreen()); }, icon: const ZIcon(Icons.chat_bubble_outline), label: Text(tr('Написать в чат поддержки'))),
         const Gap(8),
-        OutlinedButton.icon(onPressed: () => launchUrl(Uri.parse('https://wa.me/996$d?text=${Uri.encodeComponent('Здравствуйте! Вопрос по Zakup.KG')}'), mode: LaunchMode.externalApplication), icon: const ZIcon(Icons.chat), label: Text(tr('Написать в WhatsApp'))),
-        const Gap(8),
-        OutlinedButton.icon(onPressed: () => launchUrl(Uri.parse('tel:+996$d')), icon: const ZIcon(Icons.call), label: Text('${tr('Позвонить')} ${fmtPhone(SUPPORT_PHONE)}')),
+        ...supportLinks(),
         const Gap(8),
         OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(tr('Закрыть'))),
       ]));

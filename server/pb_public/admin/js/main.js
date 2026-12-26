@@ -166,12 +166,20 @@ $('#burger').onclick = () => $('#app').classList.toggle('nav-open');
 // Если вход сохранён, проверяем его на сервере: отключённого админа или старый токен не пускаем.
 (async () => {
   if (!isAdmin()) { pb.authStore.clear(); showLogin(); return; }
-  try {
-    await pb.collection('admins').authRefresh();
-    showApp();
-  } catch (ex) {
-    if (ex.status === 401) return; // экран входа уже показан (см. pb.afterSend)
-    pb.authStore.clear();
-    showLogin(ex.status === 0 ? 'Нет связи с сервером' : '');
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await pb.collection('admins').authRefresh();
+      return showApp();
+    } catch (ex) {
+      if (ex.status === 401) return; // экран входа уже показан (см. pb.afterSend)
+      // Сервер перезапускается или нет связи: вход не стираем, пробуем ещё раз, потом предлагаем повторить
+      if (ex.status !== 0 && ex.status !== 429 && ex.status < 500) { pb.authStore.clear(); return showLogin(); }
+      if (attempt >= 2) {
+        $('#boot').innerHTML = '<div class="card" style="align-items:center;text-align:center"><b>Нет связи с сервером</b><span class="muted">Проверьте интернет и попробуйте ещё раз</span><button type="button" class="btn" id="boot-retry">Повторить</button></div>';
+        $('#boot-retry').onclick = () => location.reload();
+        return;
+      }
+      await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
+    }
   }
 })();

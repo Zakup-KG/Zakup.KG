@@ -26,6 +26,7 @@ const _channel = AndroidNotificationDetails(
   channelDescription: 'Новые заказы, их статус, оплата и ответы поддержки',
   importance: Importance.high,
   priority: Priority.high,
+  color: Color(0xFF16803C),
 );
 const _details = NotificationDetails(android: _channel, iOS: DarwinNotificationDetails(), web: WebNotificationDetails());
 const _bgTask = 'zakup-check-notifications';
@@ -47,7 +48,7 @@ Future<void> _init() async {
   try {
     await _plugin.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('ic_stat_zakup'),
         iOS: DarwinInitializationSettings(requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
         web: WebInitializationSettings(),
       ),

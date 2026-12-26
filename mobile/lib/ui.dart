@@ -17,6 +17,7 @@ class Zk {
   final bool dark;
   const Zk(this.dark);
   Color get green => dark ? const Color(0xFF2FA65C) : const Color(0xFF16803C);
+  Color get onWarn => dark ? const Color(0xFF1C0F06) : Colors.white; // текст на оранжевом (срочный заказ)
   Color get greenBg => dark ? const Color(0xFF16301F) : const Color(0xFFE6F4EA);
   Color get bg => dark ? const Color(0xFF0E1411) : const Color(0xFFEEF2EF);
   Color get card => dark ? const Color(0xFF171F1A) : Colors.white;
@@ -346,7 +347,7 @@ class Pill extends StatelessWidget {
 
 Widget orderPill(J o, {bool forShop = false}) {
   final s = o['status'];
-  if (s == 'rejected') return const Pill('Отклонён', 'out');
+  if (s == 'rejected') return Pill(o['shop_cancelled'] == true ? 'Отменён' : 'Отклонён', 'out');
   if (s == 'new' && o['urgent'] == true) return const Pill('Срочно', 'urgent', icon: Icons.local_fire_department);
   if (s == 'new') return Pill(forShop ? 'Отправлен' : 'Новый', 'new');
   if (s == 'in_work') return Pill('${tr('Поставка')} ${dm(o['delivery_date'])}', 'work');
@@ -627,7 +628,7 @@ class ItemRows extends StatelessWidget {
               ProdImg(prodPhoto(ex(l, 'product')), big: prodPhoto(ex(l, 'product'), '600x0'), name: '${l['name']}', size: 46),
               const SizedBox(width: 10),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${l['name']}${'${l['volume_text'] ?? ''}'.isNotEmpty ? ', ${l['volume_text']}' : ''}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                Text(lineName(l), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                 Text(out?.contains(l['id']) == true ? tr('Нет в наличии') : '${tr(qtyText(l))} × ${fmt(numOf(l['price']))} с', style: TextStyle(color: z.muted, fontSize: 12)),
               ])),
               if (onToggle != null)
@@ -735,7 +736,7 @@ class InvoiceCard extends StatelessWidget {
           children: [
             row(['№', tr('Наименование'), tr('Кол-во'), tr('Цена'), tr('Сумма')], head: true),
             for (var k = 0; k < list.length; k++)
-              row(['${k + 1}', '${list[k]['name']}${'${list[k]['volume_text'] ?? ''}'.isNotEmpty ? ', ${list[k]['volume_text']}' : ''}', tr(qtyText(list[k])), fmt(numOf(list[k]['price'])), fmt(lineSum(list[k]))]),
+              row(['${k + 1}', lineName(list[k]), tr(qtyText(list[k])), fmt(numOf(list[k]['price'])), fmt(lineSum(list[k]))]),
             row(['', tr('Итого'), '', '', fmt(sum)], tot: true),
           ],
         ),

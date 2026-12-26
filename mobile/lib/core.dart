@@ -153,7 +153,7 @@ String errText(Object? err) {
           // Пакетный запрос: ответ первого неудачного запроса лежит внутри
           final inner = k == 'requests' && v.values.isNotEmpty ? v.values.first : null;
           if (inner is Map && inner['response'] is Map) {
-            return errText(ClientException(statusCode: err.statusCode, response: Map<String, dynamic>.from(inner['response'] as Map)));
+            return errText(ClientException(statusCode: tooOften(err) ? 429 : err.statusCode, response: Map<String, dynamic>.from(inner['response'] as Map)));
           }
           if (v['message'] != null) {
             // Свои сообщения PocketBase пишет по-английски — вместо них общий текст
@@ -175,6 +175,13 @@ String errText(Object? err) {
 }
 
 int errStatus(Object? e) => e is ClientException ? e.statusCode : -1;
+
+/// Ответ «слишком часто» (429) на сам запрос или на один из запросов внутри пакета.
+bool tooOften(Object? e) {
+  if (errStatus(e) == 429) return true;
+  final data = e is ClientException ? e.response['data'] : null, inner = data is Map ? data['requests'] : null;
+  return inner is Map && inner.values.any((x) => x is Map && x['response'] is Map && (x['response'] as Map)['status'] == 429);
+}
 
 /// Сервер сейчас не может ответить: нет связи (0), перегрузка (429) или сервер перезапускается — Funnel отвечает
 /// 502/503/504. Вход при этом не стираем, а пробуем позже. Выход — только на 400/401/403/404 (вход недействителен).
@@ -255,8 +262,9 @@ String fmtPhone(dynamic p) {
   return d.length == 9 ? '+996 ${d.substring(0, 3)} ${d.substring(3, 5)} ${d.substring(5, 7)} ${d.substring(7)}' : '${p ?? ''}';
 }
 String initials(dynamic n) {
-  final w = '${n ?? '?'}'.trim().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
-  return w.take(2).map((x) => x[0]).join().toUpperCase();
+  // Кавычки и знаки не считаем: у «ОсОО «Ак-Сүт»» буквы ОА
+  final w = RegExp(r'[\p{L}\p{N}]\S*', unicode: true).allMatches('${n ?? ''}').take(2).map((m) => m[0]![0]).join().toUpperCase();
+  return w.isEmpty ? '?' : w;
 }
 String shortName(dynamic n) {
   final p = '${n ?? ''}'.split(' ');
@@ -276,6 +284,8 @@ const TYPE = {
   'piece': PackType('Штучный', 'шт', 'за шт', null, 'штуках'),
 };
 PackType typeOf(J p) => TYPE[p['pack_type']] ?? TYPE['piece']!;
+/// «90 с / шт», «900 с / коробка»: у штучных и весовых — единица, а не слово «штучный».
+String perWord(J p) { final t = typeOf(p); return t.packL != null ? t.name.toLowerCase() : t.unit; }
 const VOL_U = {'ml': 'мл', 'l': 'л', 'g': 'г', 'kg': 'кг', 'pcs': 'шт'};
 String volText(J? p) {
   if (p == null || p['volume'] == null || numOf(p['volume']) == 0) return '';
@@ -284,6 +294,13 @@ String volText(J? p) {
   return '$s ${VOL_U[p['volume_unit']] ?? ''}'.trim();
 }
 String nameVol(J p) => '${p['name'] ?? ''}${volText(p).isNotEmpty ? ', ${volText(p)}' : ''}';
+/// Строка заказа: объём сервер записал с точкой («0.5 л»), показываем как в каталоге — «0,5 л».
+String lineName(J l) => '${l['name']}${'${l['volume_text'] ?? ''}'.isNotEmpty ? ', ${'${l['volume_text']}'.replaceFirst('.', ',')}' : ''}';
+
+/// Текст для поиска — как его готовит сервер (pb_hooks/lib/search.js): база различает большие и маленькие русские буквы.
+String plain(String s) => s.toLowerCase().replaceAll('ё', 'е').replaceAll('ү', 'у').replaceAll('ө', 'о').replaceAll('ң', 'н')
+    .replaceAll(RegExp('[«»"“”„]'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
+String searchFilter(String q) => pf('search ~ {:q}', {'q': plain(q)});
 
 String fileURL(J? rec, String? file, {String? thumb}) {
   if (rec == null || file == null || file.isEmpty) return '';
@@ -310,13 +327,15 @@ J shopOf(J o) => ex(o, 'shop');
 J supOf(J o) => ex(o, 'supplier');
 
 // Причина отказа: от поставщика (из справочника и комментарий) или отмена Zakup.KG (только комментарий)
-({bool admin, String text}) rejectText(J o) {
+/// shop — отменил сам магазин, пока поставщик не принял; admin — Zakup.KG; иначе — поставщик.
+({bool admin, bool shop, String text}) rejectText(J o) {
+  if (o['shop_cancelled'] == true) return (admin: false, shop: true, text: '');
   final r = ex(o, 'reject_reason');
   final c = '${o['reject_comment'] ?? ''}';
-  if ('${o['reject_reason'] ?? ''}'.isEmpty && c.isNotEmpty) return (admin: true, text: c);
+  if ('${o['reject_reason'] ?? ''}'.isEmpty && c.isNotEmpty) return (admin: true, shop: false, text: c);
   final t = '${r['text'] ?? ''}';
-  if (c.isNotEmpty && t != c) return (admin: false, text: t == 'Другое' || t.isEmpty ? c : '$t: $c');
-  return (admin: false, text: t);
+  if (c.isNotEmpty && t != c) return (admin: false, shop: false, text: t == 'Другое' || t.isEmpty ? c : '$t: $c');
+  return (admin: false, shop: false, text: t);
 }
 
 // Оплата: now — сразу при получении, defer — в отсрочку с доставки, без пени.

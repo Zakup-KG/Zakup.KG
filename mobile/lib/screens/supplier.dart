@@ -324,7 +324,7 @@ class _SupplierOrderScreenState extends State<SupplierOrderScreen> {
           if ('${o['courier'] ?? ''}'.isEmpty) bar = FilledButton.icon(onPressed: () => assign(o, reload), icon: const ZIcon(Icons.local_shipping_outlined), label: Text(tr('Назначить доставщика')));
         } else if (st == 'rejected') {
           final r = rejectText(o);
-          kids.add(InfoLine(Icons.close, '${tr(r.admin ? 'Отменён Zakup.KG:' : 'Отклонён:')} ${r.text}', kind: 'red'));
+          kids.add(InfoLine(Icons.close, r.shop ? tr('Магазин отменил заказ') : '${tr(r.admin ? 'Отменён Zakup.KG:' : 'Отклонён:')} ${r.text}', kind: 'red'));
         } else {
           kids.add(InfoLine(Icons.check, '${tr('Доставлено')} ${dmy(o['delivered_at'])} ${tr('в')} ${hm(o['delivered_at'])}', kind: 'grey'));
           kids.add(courierBlock(o, 'Доставил', false, reload));
@@ -371,7 +371,7 @@ class _SupplierProductsState extends State<SupplierProducts> {
   Future<({List<J> items, int total})> load() async {
     final q = search.text.trim();
     final f = ['archived = false', pf('supplier = {:s}', {'s': app.co!['id']})];
-    if (q.isNotEmpty) f.add(pf('(name ~ {:q} || barcode ~ {:q})', {'q': q}));
+    if (q.isNotEmpty) f.add(searchFilter(q));
     final r = await pb.collection('products').getList(page: 1, perPage: page * 40, filter: f.join(' && '), sort: '-created');
     final list = r.items.map((x) => x.toJson()).toList();
     for (final p in list) {
@@ -491,7 +491,7 @@ class _ProductEditorState extends State<ProductEditor> {
     final errs = <String>[];
     if (photos.isEmpty) errs.add('добавьте минимум 1 фото');
     if (name.text.trim().isEmpty) errs.add('укажите наименование');
-    if (code.text.isNotEmpty && code.text.length != 13) errs.add('штрихкод EAN-13 — 13 цифр');
+    if (code.text.isNotEmpty && (code.text.length < 8 || code.text.length > 14)) errs.add('штрихкод — от 8 до 14 цифр');
     if (cat.isEmpty) errs.add('выберите категорию');
     if (t.packL != null && pq <= 0) errs.add('укажите кол-во в упаковке');
     if (volN <= 0) errs.add('укажите объём или вес');
@@ -569,9 +569,9 @@ class _ProductEditorState extends State<ProductEditor> {
         TextField(
           controller: code,
           keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(13)],
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(14)],
           decoration: InputDecoration(
-            hintText: 'EAN-13',
+            hintText: tr('Например, 4870001154691'),
             suffixIcon: IconButton(
               tooltip: tr('Сканировать штрихкод'),
               icon: const ZIcon(Icons.document_scanner_outlined),
@@ -579,7 +579,7 @@ class _ProductEditorState extends State<ProductEditor> {
                 final v = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const ScanScreen.barcode(hint: 'Наведите камеру на штрихкод товара')));
                 if (v == null || !mounted) return;
                 final d = v.replaceAll(RegExp(r'\D'), '');
-                setState(() => code.text = d.length > 13 ? d.substring(0, 13) : d);
+                setState(() => code.text = d.length > 14 ? d.substring(0, 14) : d);
               },
             ),
           ),
@@ -865,7 +865,7 @@ class _ReportScreenState extends State<ReportScreen> {
     final prods = <String, num>{}, qty = <String, num>{}, unit = <String, String>{}, shops = <String, ({String name, int n, num s})>{};
     for (final o in done) {
       for (final l in items(o)) {
-        final k = '${l['name']}${'${l['volume_text'] ?? ''}'.isNotEmpty ? ', ${l['volume_text']}' : ''}';
+        final k = lineName(l);
         prods[k] = (prods[k] ?? 0) + lineSum(l);
         qty[k] = (qty[k] ?? 0) + numOf(l['qty']);
         unit[k] = '${l['unit'] ?? ''}';
@@ -877,7 +877,7 @@ class _ReportScreenState extends State<ReportScreen> {
     final shopSorted = shops.values.toList()..sort((a, b) => b.s.compareTo(a.s));
     return {
       'sum': sum, 'done': done.length, 'avg': done.isEmpty ? 0 : (sum / done.length).round(),
-      'work': orders.where((o) => o['status'] == 'in_work').length, 'rej': orders.where((o) => o['status'] == 'rejected').length,
+      'work': orders.where((o) => o['status'] == 'in_work').length, 'rej': orders.where((o) => o['status'] == 'rejected' && o['shop_cancelled'] != true).length,
       'debt': debts.fold<num>(0, (a, o) => a + numOf(o.data['total'])),
       'prods': prodSorted.map((e) => (e.key, e.value)).toList(),
       'shops': shopSorted.map((e) => (e.name, e.s)).toList(),

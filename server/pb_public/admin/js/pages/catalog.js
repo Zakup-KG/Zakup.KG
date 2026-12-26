@@ -1,6 +1,6 @@
 // Каталог: товары всех поставщиков, проверка фото, скрытие товара от магазинов.
 import {
-  pb, $, esc, tag, muted, count, and, or, byCompany, f, act, rerender, debounce, fmtMoney, fmtDate,
+  pb, $, esc, tag, muted, count, and, or, byCompany, bySearch, like, act, rerender, debounce, fmtMoney, fmtDate,
   tabs, searchBox, moreRow, emptyRow, drawer, drawerLoading, drawerWants, reasonModal, confirmModal, errText
 } from '../core.js';
 import { openCompany } from './companies.js';
@@ -17,7 +17,7 @@ const VOL = { ml: 'мл', l: 'л', g: 'г', kg: 'кг', pcs: 'шт' };
 const st = { tab: 'all', q: '', limit: 50 };
 
 async function load() {
-  const search = st.q ? or(f('name ~ {:q} || barcode ~ {:q} || category.name ~ {:q}', { q: st.q }), await byCompany(st.q, 'supplier')) : '';
+  const search = st.q ? or(bySearch(st.q), like(st.q, 'category.name'), await byCompany(st.q, 'supplier')) : '';
   const cur = FILTERS.find(x => x[0] === st.tab)[2];
   const [counts, list] = await Promise.all([
     Promise.all(FILTERS.map(x => count('products', and(x[2], search)))),
@@ -86,7 +86,7 @@ export async function openProduct(id) {
   const head = '<h3>' + esc(p.name) + '</h3><div class="row" style="margin-top:6px">' + (p.hidden ? tag('Скрыт', 'red') : tag('Виден магазинам', 'green')) + checks(p) + (p.is_new ? tag('Новинка', 'blue') : '') + '</div>';
   const body = '<div class="sec"><h4>Фото</h4>' + (p.photos?.length ? '<div class="photos">' + p.photos.map(ph => '<a href="' + esc(pb.files.getURL(p, ph)) + '" target="_blank" rel="noopener"><img alt="" src="' + esc(pb.files.getURL(p, ph, { thumb: '200x200' })) + '"></a>').join('') + '</div>' : '<span class="small muted">Фото нет</span>') + '</div>' +
     '<div class="sec"><h4>Данные</h4><div class="kv"><span>Поставщик</span><span><button class="linkbtn" data-co2="' + p.supplier + '">' + esc(p.expand?.supplier?.name) + '</button></span><span>Категория</span><span>' + esc(p.expand?.category?.name || '—') + '</span>' +
-    '<span>Цена</span><span class="mono">' + fmtMoney(p.price) + ' с' + (p.old_price ? ' <s class="muted">' + fmtMoney(p.old_price) + ' с</s>' : '') + '</span><span>Фасовка</span><span>' + esc([volume(p), pack(p)].filter(Boolean).join(', ')) + '</span>' +
+    '<span>Цена</span><span class="mono">' + fmtMoney(p.price) + ' с' + '</span><span>Фасовка</span><span>' + esc([volume(p), pack(p)].filter(Boolean).join(', ')) + '</span>' +
     '<span>Штрихкод</span><span class="mono">' + esc(p.barcode || '—') + '</span><span>Возвратный</span><span>' + (p.returnable ? 'да' : 'нет') + '</span><span>Добавлен</span><span>' + fmtDate(p.created) + '</span>' +
     (p.hidden ? '<span>Причина скрытия</span><span>' + esc(p.hidden_reason || '—') + '</span>' : '') + '</div></div>' +
     (p.description ? '<div class="sec"><h4>Описание</h4><span class="small">' + esc(p.description).replace(/\n/g, '<br>') + '</span></div>' : '');

@@ -2,7 +2,7 @@
 import {
   pb, S, R, $, $$, esc, fmt, toast, sheet, closeSheet, go, push, back, nav, renderNav, openTab, errText, act, confirmSheet, working, store,
   items, orderNo, dm, dmy, hm, ago, todayISO, dateValue, supOf, pillOf, rejectText, ORDER_EXPAND, newId,
-  TYPE, volText, nameVol, prodPhoto, zimg, emptyBox, loadingBox, errorBox, moreBtn, view, plural, posWord, callBtns, catName
+  TYPE, volText, nameVol, prodPhoto, zimg, emptyBox, loadingBox, errorBox, moreBtn, view, plural, posWord, callBtns, catName, searchFilter, perWord
 } from './core.js';
 import { qrCard, fillQR, loadSecret, deferTerms, supDeferDays, itemRows, payBlock, invoiceCard, invButtons, prepareInv, hasInvoice } from './common.js';
 import { flag } from './auth.js';
@@ -61,8 +61,7 @@ async function productsByIds(ids) {
 // ---------- Карточка товара в списке ----------
 function shopCard(p, grid) {
   const flagNew = isNew(p) ? '<span class="flag new">Новинка</span>' : '';
-  const old = p.old_price > p.price ? '<s class="xs muted" style="font-weight:600;margin-right:4px">' + fmt(p.old_price) + '</s>' : '';
-  const price = '<span class="p-price">' + old + fmt(p.price) + ' с <small>/ ' + TYPE[p.pack_type].name.toLowerCase() + '</small></span>';
+  const price = '<span class="p-price">' + fmt(p.price) + ' с <small>/ ' + perWord(p) + '</small></span>';
   const sup = '<span class="xs muted">' + esc(supName(p)) + '</span>';
   const inCart = cart.find(c => c.pid === p.id);
   const add = !p.in_stock ? '<span class="pill out" style="font-size:11px">Нет в наличии</span>'
@@ -91,13 +90,12 @@ function cardClick(e) {
 // Перерисовать карточки без нового запроса (прокрутка не сбивается)
 let feedList = [], feedTotal = 0, catList = [], catTotal = 0;
 function redrawCards() { if (nav.cur === 'm-feed') drawFeed(); if (nav.cur === 'm-catalog') drawCatalog(); }
-const searchFilter = q => pb.filter('(name ~ {:q} || barcode ~ {:q})', { q });
 // Пусто: товаров правда нет или каталог ещё закрыт, потому что компания на проверке
 const noGoods = () => (working() ? emptyBox('i-search', 'Ничего не найдено') : emptyBox('i-lock', 'Каталог откроется, когда Zakup.KG проверит вашу компанию'));
 const VISIBLE = 'in_stock = true && hidden = false && archived = false';
 
 // ---------- Лента ----------
-const FEED_F = [['all', 'Все'], ['new', 'Новинки'], ['sale', 'Скидки']];
+const FEED_F = [['all', 'Все'], ['new', 'Новинки']];
 let feedF = 'all', feedPage = 1;
 async function renderFeed(keep) {
   if (!keep) feedPage = 1;
@@ -105,8 +103,7 @@ async function renderFeed(keep) {
   const q = ($('#f-search').value || '').trim(), f = [VISIBLE];
   if (q) f.push(searchFilter(q));
   else if (feedF === 'new') f.push(pb.filter('created >= {:d}', { d: new Date(Date.now() - NEW_DAYS * 864e5) }));
-  else if (feedF === 'sale') f.push('old_price > price');
-  $('#f-title').textContent = q ? 'Поиск' : feedF === 'new' ? 'Новинки' : feedF === 'sale' ? 'Скидки' : 'Свежие товары';
+  $('#f-title').textContent = q ? 'Поиск' : feedF === 'new' ? 'Новинки' : 'Свежие товары';
   try {
     const r = await pb.collection('products').getList(1, feedPage * 40, { filter: f.join(' && '), sort: '-created', expand: 'supplier' });
     feedList = r.items; feedTotal = r.totalItems; remember(feedList);
@@ -162,7 +159,7 @@ function openItem(id, cartIdx) {
   $('#it-img').src = big || ''; $('#it-img').hidden = !big; $('#it-img').dataset.zoom = big; $('#it-img').dataset.zname = nameVol(p);
   $('#it-name').textContent = nameVol(p);
   $('#it-sup').textContent = supName(p);
-  $('#it-price').innerHTML = (p.old_price > p.price ? '<s class="muted" style="font-size:15px;margin-right:6px">' + fmt(p.old_price) + '</s>' : '') + fmt(p.price) + ' с <small>' + TYPE[p.pack_type].per + '</small>';
+  $('#it-price').innerHTML = fmt(p.price) + ' с <small>' + TYPE[p.pack_type].per + '</small>';
   $('#it-avail').innerHTML = p.in_stock ? '' : '<span class="pill out">Нет в наличии</span>';
   $('#it-desc').textContent = p.description || 'Поставщик пока не добавил описание.';
   $('#it-desc-box').open = false;
@@ -304,7 +301,7 @@ let soFilter = 'acc', soPage = 1;
 function lineup(o) {
   const r = o.status === 'rejected' ? rejectText(o) : null;
   const steps = r
-    ? [['Отправлен', ago(o.created), 1], ['Отказ', r.text, 1, 'bad']]
+    ? [['Отправлен', ago(o.created), 1], r.shop ? ['Отменён', 'вами', 1, 'bad'] : ['Отказ', r.text, 1, 'bad']]
     : [['Отправлен', ago(o.created), 1], ['Принят', o.status !== 'new' ? 'поставка ' + dm(o.delivery_date) : 'ждём', o.status !== 'new'], ['Доставлен', o.status === 'delivered' ? dm(o.delivered_at) + ' ' + hm(o.delivered_at) : '', o.status === 'delivered']];
   return '<div class="lineup' + (r ? ' two' : '') + '">' + steps.map(([t, sub, done, bad], i) =>
     '<div class="lu' + (done ? ' done' : '') + (bad ? ' bad' : '') + (done && (!steps[i + 1] || !steps[i + 1][2]) ? ' cur' : '') + '"><span class="lu-dot">' + (done ? '<svg class="ic"><use href="#' + (bad ? 'i-x' : 'i-check') + '"/></svg>' : '') + '</span>' +
@@ -346,13 +343,15 @@ function renderShopOrder() {
   const o = curSO;
   $('#mo-title').textContent = 'Заказ № ' + orderNo(o.number);
   let h = '<div class="card rise so-card' + (o.status === 'rejected' ? ' rej' : '') + '">' + soHead(o) + '</div>';
-  if (o.status === 'rejected') { const r = rejectText(o); h += '<div class="info-line red rise"><svg class="ic"><use href="#i-x"/></svg>' + (r.admin ? 'Заказ отменён Zakup.KG: ' : 'Поставщик отклонил заказ: ') + esc(r.text) + '</div>'; }
+  if (o.status === 'rejected') { const r = rejectText(o); h += '<div class="info-line red rise"><svg class="ic"><use href="#i-x"/></svg>' + (r.shop ? 'Вы отменили этот заказ' : r.admin ? 'Заказ отменён Zakup.KG: ' : 'Поставщик отклонил заказ: ') + esc(r.text) + '</div>'; }
   if (o.status === 'in_work' && o.courier_name) h += '<div class="info-line rise"><svg class="ic"><use href="#i-truck"/></svg>Доставит ' + esc(o.courier_name) + ', поставка ' + dmy(o.delivery_date) + '</div>';
   h += '<div class="card rise" style="gap:10px"><div class="between"><span class="bold" style="font-size:16px">Товары</span><span class="xs muted">' + posWord(items(o).length) + '</span></div>' + itemRows(o) +
     '<div class="divider"></div><div class="total-row"><span class="bold">Итого</span><span class="price">' + fmt(o.total) + ' с</span></div>' + payBlock(o) + '</div>';
   // Доставка по QR: магазин показывает код доставщику, когда тот привёз заказ
   if (o.status === 'in_work' && flag('qr_delivery')) h += qrCard(o, o.secret);
   if (items(o).some(l => l.product)) h += '<button type="button" class="btn lg rise" data-reorder><svg class="ic"><use href="#i-cart"/></svg>Повторить заказ</button>';
+  // Пока поставщик не принял, магазин может передумать
+  if (o.status === 'new') h += '<button type="button" class="btn lg ghost rise" style="color:var(--red)" data-ocancel>Отменить заказ</button>';
   if (hasInvoice(o)) h += '<div class="card rise" style="padding:4px 16px"><details class="fold first" data-fold="' + o.id + '"' + (openFolds.has(o.id) ? ' open' : '') + '><summary><svg class="ic"><use href="#i-pdf"/></svg>Накладная<svg class="ic chev2"><use href="#i-down"/></svg></summary><div class="fold-in">' +
     invoiceCard(o) + invButtons() + '</div></details></div>';
   $('#mo-body').innerHTML = h;
@@ -366,6 +365,15 @@ $('#mo-body').addEventListener('click', e => {
   rows.forEach(l => addToCart({ pid: l.product, q: +l.qty || 1, urgent: false }));
   toast('Товары заказа в корзине. Уберите лишнее или измените количество');
   openTab('cart');
+});
+$('#mo-body').addEventListener('click', e => {
+  if (!e.target.closest('[data-ocancel]') || !curSO) return;
+  const id = curSO.id, n = orderNo(curSO.number);
+  confirmSheet('Отменить заказ № ' + n + '?', 'Поставщик получит уведомление. Вернуть отменённый заказ нельзя, но его можно повторить.', 'Да, отменить', 'danger', async () => {
+    const ok = await act(() => pb.send('/api/zakup/orders/' + id + '/cancel', { method: 'POST' }), 'Заказ № ' + n + ' отменён');
+    openShopOrder(id, true);
+    return ok;
+  });
 });
 $('#mo-body').addEventListener('toggle', e => {
   const d = e.target.closest && e.target.closest('details[data-fold]'); if (!d) return;

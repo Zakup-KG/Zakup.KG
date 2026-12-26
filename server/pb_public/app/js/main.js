@@ -1,5 +1,5 @@
 // Сайт Zakup.KG для магазина, поставщика и доставщика: запуск, живые обновления.
-import { pb, S, R, $, $$, toast, nav, openTab, renderNav, syncViewSw } from './core.js';
+import { pb, S, R, $, $$, toast, nav, openTab, renderNav, syncViewSw, serverBusy } from './core.js';
 import { afterLogin, runBoot, showLogin, logout } from './auth.js';
 import { refreshUnread } from './common.js';
 import './supplier.js';
@@ -87,15 +87,26 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S.
 
 // ---------- Старт ----------
 syncViewSw(); initLang();
-runBoot(async quiet => {
-  if (pb.authStore.isValid && pb.authStore.record && pb.authStore.record.collectionName === 'users') {
+// Сервер перезапускается или пропал интернет: вход не стираем, пробуем ещё раз, потом показываем «Нет связи» с повтором.
+// Раньше обновление страницы в этот момент выкидывало из аккаунта.
+const hasLogin = () => pb.authStore.isValid && pb.authStore.record && pb.authStore.record.collectionName === 'users';
+async function start(quiet) {
+  $('#offline').hidden = true;
+  for (let attempt = 0; hasLogin(); attempt++) {
     try {
       await pb.collection('users').authRefresh();
       if (await afterLogin(false)) return;
       if (nav.cur !== 'a-login') return;   // открыта форма «Завершите регистрацию»
-    } catch (ex) { pb.authStore.clear(); }
+      if (!hasLogin()) break;
+    } catch (ex) {
+      if (!serverBusy(ex)) { pb.authStore.clear(); break; }
+    }
+    if (attempt >= 2) { $('#offline').hidden = false; return; }
+    await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
   }
   showLogin(quiet);
-});
+}
+$('#offline-retry').addEventListener('click', () => start());
+runBoot(start);
 setTimeout(() => { booted = true; }, 4000);
 export { logout };
