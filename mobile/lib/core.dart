@@ -327,13 +327,15 @@ J shopOf(J o) => ex(o, 'shop');
 J supOf(J o) => ex(o, 'supplier');
 
 // Причина отказа: от поставщика (из справочника и комментарий) или отмена Zakup.KG (только комментарий)
-({bool admin, String text}) rejectText(J o) {
+/// shop — отменил сам магазин, пока поставщик не принял; admin — Zakup.KG; иначе — поставщик.
+({bool admin, bool shop, String text}) rejectText(J o) {
+  if (o['shop_cancelled'] == true) return (admin: false, shop: true, text: '');
   final r = ex(o, 'reject_reason');
   final c = '${o['reject_comment'] ?? ''}';
-  if ('${o['reject_reason'] ?? ''}'.isEmpty && c.isNotEmpty) return (admin: true, text: c);
+  if ('${o['reject_reason'] ?? ''}'.isEmpty && c.isNotEmpty) return (admin: true, shop: false, text: c);
   final t = '${r['text'] ?? ''}';
-  if (c.isNotEmpty && t != c) return (admin: false, text: t == 'Другое' || t.isEmpty ? c : '$t: $c');
-  return (admin: false, text: t);
+  if (c.isNotEmpty && t != c) return (admin: false, shop: false, text: t == 'Другое' || t.isEmpty ? c : '$t: $c');
+  return (admin: false, shop: false, text: t);
 }
 
 // Оплата: now — сразу при получении, defer — в отсрочку с доставки, без пени.

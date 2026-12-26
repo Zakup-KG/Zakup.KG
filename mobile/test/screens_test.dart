@@ -74,7 +74,7 @@ void main() {
     final now = DateTime.now().toUtc().toIso8601String();
     final list = [
       for (var i = 0; i < 4; i++)
-        {'id': 'p$i', 'name': i.isEven ? 'Молоко ультрапастеризованное Ак-Сүт отборное' : 'Соль', 'price': 90, 'old_price': i == 0 ? 120 : 0, 'pack_type': 'piece', 'volume': .5, 'volume_unit': 'l', 'in_stock': true, 'created': now, 'expand': {'supplier': {'name': 'ОсОО «Очень длинное название поставщика»'}}},
+        {'id': 'p$i', 'name': i.isEven ? 'Молоко ультрапастеризованное Ак-Сүт отборное' : 'Соль', 'price': 90, 'pack_type': 'piece', 'volume': .5, 'volume_unit': 'l', 'in_stock': true, 'created': now, 'expand': {'supplier': {'name': 'ОсОО «Очень длинное название поставщика»'}}},
     ];
     for (final scale in [1.0, 1.6]) {
       await t.pumpWidget(MaterialApp(

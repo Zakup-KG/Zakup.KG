@@ -201,7 +201,7 @@ export const ROLE = { shop: 'Магазин', supplier: 'Поставщик', co
 export const CO_TYPE = { supplier: 'Поставщик', shop: 'Магазин' };
 export const coTag = s => s === 'active' ? tag('Работает', 'green') : s === 'pending' ? tag('На проверке', 'amber') : tag('Заблокирована', 'red');
 export const ORDER_ST = { new: ['Новый', 'blue'], in_work: ['В работе', 'amber'], delivered: ['Доставлен', 'green'], rejected: ['Отказ', 'red'] };
-export const orderTag = o => tag(ORDER_ST[o.status][0], ORDER_ST[o.status][1]) + (o.urgent ? ' ' + tag('Срочно', 'red', 'i-fire') : '');
+export const orderTag = o => (o.shop_cancelled ? tag('Отменён', 'red') : tag(ORDER_ST[o.status][0], ORDER_ST[o.status][1])) + (o.urgent ? ' ' + tag('Срочно', 'red', 'i-fire') : '');
 export const payTag = o => o.status !== 'delivered' ? muted('—') : o.paid ? tag('Оплачен', 'green') : tag('Долг', 'red');
 export const orderNo = n => String(n || '').padStart(4, '0');
 

@@ -324,7 +324,7 @@ class _SupplierOrderScreenState extends State<SupplierOrderScreen> {
           if ('${o['courier'] ?? ''}'.isEmpty) bar = FilledButton.icon(onPressed: () => assign(o, reload), icon: const ZIcon(Icons.local_shipping_outlined), label: Text(tr('Назначить доставщика')));
         } else if (st == 'rejected') {
           final r = rejectText(o);
-          kids.add(InfoLine(Icons.close, '${tr(r.admin ? 'Отменён Zakup.KG:' : 'Отклонён:')} ${r.text}', kind: 'red'));
+          kids.add(InfoLine(Icons.close, r.shop ? tr('Магазин отменил заказ') : '${tr(r.admin ? 'Отменён Zakup.KG:' : 'Отклонён:')} ${r.text}', kind: 'red'));
         } else {
           kids.add(InfoLine(Icons.check, '${tr('Доставлено')} ${dmy(o['delivered_at'])} ${tr('в')} ${hm(o['delivered_at'])}', kind: 'grey'));
           kids.add(courierBlock(o, 'Доставил', false, reload));
@@ -877,7 +877,7 @@ class _ReportScreenState extends State<ReportScreen> {
     final shopSorted = shops.values.toList()..sort((a, b) => b.s.compareTo(a.s));
     return {
       'sum': sum, 'done': done.length, 'avg': done.isEmpty ? 0 : (sum / done.length).round(),
-      'work': orders.where((o) => o['status'] == 'in_work').length, 'rej': orders.where((o) => o['status'] == 'rejected').length,
+      'work': orders.where((o) => o['status'] == 'in_work').length, 'rej': orders.where((o) => o['status'] == 'rejected' && o['shop_cancelled'] != true).length,
       'debt': debts.fold<num>(0, (a, o) => a + numOf(o.data['total'])),
       'prods': prodSorted.map((e) => (e.key, e.value)).toList(),
       'shops': shopSorted.map((e) => (e.name, e.s)).toList(),

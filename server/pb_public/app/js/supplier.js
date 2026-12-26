@@ -103,7 +103,7 @@ function renderOrder() {
     else { bar.innerHTML = '<button type="button" class="btn lg" data-assign><svg class="ic"><use href="#i-truck"/></svg>Назначить доставщика</button>'; bar.hidden = false; }
   } else if (o.status === 'rejected') {
     const r = rejectText(o);
-    h += '<div class="info-line red rise"><svg class="ic"><use href="#i-x"/></svg>' + (r.admin ? 'Отменён Zakup.KG: ' : 'Отклонён: ') + esc(r.text) + '</div>';
+    h += '<div class="info-line red rise"><svg class="ic"><use href="#i-x"/></svg>' + (r.shop ? 'Магазин отменил заказ' : r.admin ? 'Отменён Zakup.KG: ' : 'Отклонён: ') + esc(r.text) + '</div>';
     bar.hidden = true; bar.innerHTML = '';
   } else {
     h += '<div class="info-line grey rise"><svg class="ic"><use href="#i-check"/></svg>Доставлено ' + dmy(o.delivered_at) + ' в ' + hm(o.delivered_at) + '</div>' + courierBlock(o, 'Доставил', false) + invoiceBlock(o);
@@ -341,7 +341,7 @@ $('#ed-del').addEventListener('click', () => {
 
 // ---------- Прайс из Excel ----------
 // Шаблон = текущий прайс поставщика. Товар из файла ищем по штрихкоду, затем по названию с объёмом,
-// затем по одному названию. Найденным меняем цену, старую цену и наличие; ненайденные добавляем.
+// затем по одному названию. Найденным меняем цену и наличие; ненайденные добавляем.
 // Новые товары сохраняются скрытыми: магазины увидят их, когда поставщик добавит фото и включит «В наличии».
 // Товару без фото наличие из файла не включаем: без фото товар магазинам не показывается.
 const IMP_COLS = ['Название', 'Штрихкод', 'Объём', 'Ед. объёма', 'Фасовка', 'Кол-во в упаковке', 'Цена', 'Категория', 'В наличии'];
@@ -631,7 +631,7 @@ async function rpData() {
     pb.collection('orders').getFullList({ filter: "status != 'new'" + period, sort: '-created', expand: 'shop,order_items_via_order' }),
     pb.collection('orders').getFullList({ filter: "status = 'delivered' && paid = false", fields: 'total' })
   ]);
-  const done = orders.filter(o => o.status === 'delivered'), rej = orders.filter(o => o.status === 'rejected').length, work = orders.filter(o => o.status === 'in_work').length;
+  const done = orders.filter(o => o.status === 'delivered'), rej = orders.filter(o => o.status === 'rejected' && !o.shop_cancelled).length, work = orders.filter(o => o.status === 'in_work').length;
   const sum = done.reduce((a, o) => a + (+o.total || 0), 0), prods = {}, shops = {};
   done.forEach(o => {
     items(o).forEach(l => { const k = lineName(l), p = prods[k] = prods[k] || { q: 0, s: 0, u: l.unit }; p.q += +l.qty; p.s += l.price * l.qty; });

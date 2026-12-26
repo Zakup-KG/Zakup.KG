@@ -131,8 +131,6 @@ onRecordCreateRequest((e) => {
     e.record.set("supplier", e.auth.getString("company"));
     e.record.set("hidden", false);
     e.record.set("hidden_reason", "");
-    // Старую цену ставит сервер при смене цены, у нового товара её нет.
-    e.record.set("old_price", 0);
   }
   const supplier = e.app.findRecordById("companies", e.record.getString("supplier"));
   if (supplier.getString("type") !== "supplier") {

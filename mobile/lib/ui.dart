@@ -347,7 +347,7 @@ class Pill extends StatelessWidget {
 
 Widget orderPill(J o, {bool forShop = false}) {
   final s = o['status'];
-  if (s == 'rejected') return const Pill('Отклонён', 'out');
+  if (s == 'rejected') return Pill(o['shop_cancelled'] == true ? 'Отменён' : 'Отклонён', 'out');
   if (s == 'new' && o['urgent'] == true) return const Pill('Срочно', 'urgent', icon: Icons.local_fire_department);
   if (s == 'new') return Pill(forShop ? 'Отправлен' : 'Новый', 'new');
   if (s == 'in_work') return Pill('${tr('Поставка')} ${dm(o['delivery_date'])}', 'work');

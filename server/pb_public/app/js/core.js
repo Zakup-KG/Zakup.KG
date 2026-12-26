@@ -103,15 +103,16 @@ export const coName = c => (c && c.name) || '—';
 export const shopOf = o => (o.expand && o.expand.shop) || {};
 export const supOf = o => (o.expand && o.expand.supplier) || {};
 export function pillOf(o, forShop) {
-  if (o.status === 'rejected') return '<span class="pill out">Отклонён</span>';
+  if (o.status === 'rejected') return '<span class="pill out">' + (o.shop_cancelled ? 'Отменён' : 'Отклонён') + '</span>';
   if (o.status === 'new' && o.urgent) return '<span class="pill urgent"><svg class="ic" style="width:13px;height:13px"><use href="#i-fire"/></svg>Срочно</span>';
   if (o.status === 'new') return forShop ? '<span class="pill new">Отправлен</span>' : '<span class="pill new">Новый</span>';
   if (o.status === 'in_work') return '<span class="pill work">Поставка ' + dm(o.delivery_date) + '</span>';
   return '<span class="pill done">Доставлен</span>';
 }
-// Причина отказа: от поставщика (из справочника и комментарий) или отмена Zakup.KG (только комментарий)
+// Причина отказа: от поставщика (из справочника и комментарий), отмена Zakup.KG (только комментарий) или самим магазином
 export function rejectText(o) {
   const r = o.expand && o.expand.reject_reason;
+  if (o.shop_cancelled) return { shop: true, text: '' };
   if (!o.reject_reason && o.reject_comment) return { admin: true, text: o.reject_comment };
   const t = r ? r.text : '';
   return { admin: false, text: o.reject_comment && t !== o.reject_comment ? (t === 'Другое' || !t ? o.reject_comment : t + ': ' + o.reject_comment) : t };

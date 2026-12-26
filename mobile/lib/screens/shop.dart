@@ -37,9 +37,7 @@ class ShopCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final z = zk(context);
     final inCart = app.inCart('${p['id']}');
-    final old = numOf(p['old_price']) > numOf(p['price']);
     final price = Text.rich(TextSpan(children: [
-      if (old) TextSpan(text: '${fmt(numOf(p['old_price']))} ', style: TextStyle(decoration: TextDecoration.lineThrough, color: z.muted, fontSize: 12, fontWeight: FontWeight.w600)),
       TextSpan(text: '${fmt(numOf(p['price']))} с', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
       TextSpan(text: ' / ${tr(perWord(p))}', style: TextStyle(color: z.muted, fontSize: 11)),
     ]));
@@ -179,8 +177,6 @@ class _BrowseState extends State<_Browse> {
         f.add(searchFilter(q));
       } else if (filter == 'new') {
         f.add(pf('created >= {:d}', {'d': DateTime.now().subtract(const Duration(days: NEW_DAYS)).toUtc()}));
-      } else if (filter == 'sale') {
-        f.add('old_price > price');
       }
     } else {
       if (cat.isNotEmpty) f.add(pf('category = {:c}', {'c': cat}));
@@ -254,7 +250,7 @@ class _BrowseState extends State<_Browse> {
         const Gap(12),
         ListenableBuilder(listenable: app, builder: (context, _) => pendingBanner(context, 'shop', app.co)),
         if (widget.feed)
-          Chips<String>(options: const [('all', 'Все'), ('new', 'Новинки'), ('sale', 'Скидки')], value: filter, onPick: (v) { filter = v; search.clear(); page = 1; again(); })
+          Chips<String>(options: const [('all', 'Все'), ('new', 'Новинки')], value: filter, onPick: (v) { filter = v; search.clear(); page = 1; again(); })
         else
           Chips<String>(options: [('', 'Все'), ...app.cats.map((c) => ('${c['id']}', '${c['name']}'))], value: cat, counts: catCounts.isEmpty ? null : [catCounts[''] ?? 0, ...app.cats.map((c) => catCounts['${c['id']}'] ?? 0)], onPick: (v) { cat = v; page = 1; again(); }),
         const Gap(8),
@@ -268,7 +264,7 @@ class _BrowseState extends State<_Browse> {
               listen: [tickOf(key), app.companyTick],
               build: (context, d, reload) {
                 final q = search.text.trim();
-                final title = widget.feed ? (q.isNotEmpty ? '${tr('Найдено')}: ${d.total}' : tr(filter == 'new' ? 'Новинки' : filter == 'sale' ? 'Скидки' : 'Свежие товары')) : null;
+                final title = widget.feed ? (q.isNotEmpty ? '${tr('Найдено')}: ${d.total}' : tr(filter == 'new' ? 'Новинки' : 'Свежие товары')) : null;
                 return pullList(onRefresh: () async { catCounts = {}; await reload(); }, children: [
                   if (title != null) Padding(padding: const EdgeInsets.fromLTRB(2, 0, 2, 10), child: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: zk(context).muted))),
                   if (d.items.isEmpty) app.working ? EmptyBox(Icons.search, tr('Ничего не найдено')) : EmptyBox(Icons.lock_outline, tr('Каталог откроется, когда Zakup.KG проверит вашу компанию')) else productGrid(context, d.items, (prefs.getString('zk-v-$key') ?? 'grid') == 'grid'),
@@ -326,7 +322,6 @@ class _ItemScreenState extends State<ItemScreen> {
         Muted(supName(p), size: 14),
         const Gap(8),
         Text.rich(TextSpan(children: [
-          if (numOf(p['old_price']) > numOf(p['price'])) TextSpan(text: '${fmt(numOf(p['old_price']))} ', style: TextStyle(decoration: TextDecoration.lineThrough, color: z.muted, fontSize: 15)),
           TextSpan(text: '${fmt(numOf(p['price']))} с ', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
           TextSpan(text: tr(t.per), style: TextStyle(color: z.muted)),
         ])),
@@ -595,7 +590,7 @@ class Lineup extends StatelessWidget {
     final z = zk(context);
     final rej = o['status'] == 'rejected';
     final steps = rej
-        ? [('Отправлен', tr(ago(o['created'])), true, false), ('Отказ', rejectText(o).text, true, true)]
+        ? [('Отправлен', tr(ago(o['created'])), true, false), rejectText(o).shop ? ('Отменён', tr('вами'), true, true) : ('Отказ', rejectText(o).text, true, true)]
         : [
             ('Отправлен', tr(ago(o['created'])), true, false),
             ('Принят', o['status'] != 'new' ? tr('поставка ${dm(o['delivery_date'])}') : tr('ждём'), o['status'] != 'new', false),
@@ -685,6 +680,16 @@ void reorder(BuildContext context, J o) {
   tabN.value = 'cart';
 }
 
+// Отменить заказ можно, пока поставщик его не принял (проверяет сервер, pb_hooks/orders_cancel.pb.js).
+void cancelOrder(BuildContext context, J o, Future<void> Function() reload) {
+  final n = orderNo(o['number']);
+  confirmSheet(context, '${tr('Отменить заказ')} № $n?', tr('Поставщик получит уведомление. Вернуть отменённый заказ нельзя, но его можно повторить.'), tr('Да, отменить'), () async {
+    final ok = await act(() => pb.send<dynamic>('/api/zakup/orders/${o['id']}/cancel', method: 'POST'), '${tr('Заказ №')} $n ${tr('отменён')}');
+    await reload(); // и при отказе: поставщик мог уже принять заказ
+    return ok;
+  }, danger: true);
+}
+
 class ShopOrderScreen extends StatelessWidget {
   final String id;
   const ShopOrderScreen(this.id, {super.key});
@@ -699,11 +704,18 @@ class ShopOrderScreen extends StatelessWidget {
             appBar: AppBar(title: Text('${tr('Заказ №')} ${orderNo(o['number'])}')),
             body: pullList(onRefresh: reload, children: spaced([
               ZCard(child: soHead(context, o)),
-              if (o['status'] == 'rejected') InfoLine(Icons.close, '${tr(r.admin ? 'Заказ отменён Zakup.KG:' : 'Поставщик отклонил заказ:')} ${r.text}', kind: 'red'),
+              if (o['status'] == 'rejected') InfoLine(Icons.close, r.shop ? tr('Вы отменили этот заказ') : '${tr(r.admin ? 'Заказ отменён Zakup.KG:' : 'Поставщик отклонил заказ:')} ${r.text}', kind: 'red'),
               if (o['status'] == 'in_work' && '${o['courier_name'] ?? ''}'.isNotEmpty) InfoLine(Icons.local_shipping_outlined, '${tr('Доставит')} ${o['courier_name']}, ${tr('поставка')} ${dmy(o['delivery_date'])}'),
               OrderItemsCard(o),
               if (items(o).any((l) => '${l['product'] ?? ''}'.isNotEmpty))
                 FilledButton.icon(onPressed: () => reorder(context, o), icon: const ZIcon(Icons.shopping_cart_outlined), label: Text(tr('Повторить заказ'))),
+              // Пока поставщик не принял, магазин может передумать
+              if (o['status'] == 'new')
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(foregroundColor: zk(context).red),
+                  onPressed: () => cancelOrder(context, o, reload),
+                  child: Text(tr('Отменить заказ')),
+                ),
               if (o['status'] == 'in_work' && app.flag('qr_delivery')) DeliveryQr(o),
               if (hasInvoice(o)) ZCard(padding: EdgeInsets.zero, child: ExpansionTile(shape: const Border(), leading: const ZIcon(Icons.picture_as_pdf_outlined), title: Text(tr('Накладная'), style: const TextStyle(fontWeight: FontWeight.w800)), childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8), children: [InvoiceBlock(o)])),
             ])),
