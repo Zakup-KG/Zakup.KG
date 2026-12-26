@@ -5,6 +5,6 @@ PROPRIETARY AND CONFIDENTIAL
 
 Unauthorized copying, modification, distribution, publication, reverse engineering, or commercial use of this software, design assets, documentation, or any part thereof, via any medium, is strictly prohibited without prior explicit written permission from the copyright holder.
 
-Third-party components keep their own licenses. These include the fonts (Manrope, Roboto and icon fonts), the libraries in the vendor folders and in the built web application, and the product photos in mockups/photos, which come from Open Food Facts under CC BY-SA 3.0. See the LICENSE, OFL, NOTICES and CREDITS files next to them.
+Third-party components keep their own licenses. These include the fonts (Manrope, Roboto and icon fonts), the libraries in the vendor folders and in the built web application, and the product photos in mockups/photos, which come from Open Food Facts under CC BY-SA 3.0. Where a LICENSE, OFL, NOTICES or CREDITS file is provided next to them, see that file.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
