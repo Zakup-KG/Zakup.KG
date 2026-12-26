@@ -2,4 +2,6 @@
 <resources>
     <!-- Фон заставки при запуске: тот же, что у тёмной темы приложения -->
     <color name="zk_splash_bg">#0E1411</color>
+    <!-- Цвет значка уведомлений -->
+    <color name="zk_green">#16803C</color>
 </resources>

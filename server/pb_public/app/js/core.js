@@ -64,7 +64,8 @@ export const ph9 = p => String(p || '').replace(/\D/g, '').replace(/^996(?=\d{9}
 export const fullPhone = d9 => '+996' + d9;
 export const fmtPhone = p => { const d = ph9(p); return d.length === 9 ? '+996 ' + d.slice(0, 3) + ' ' + d.slice(3, 5) + ' ' + d.slice(5, 7) + ' ' + d.slice(7) : String(p || ''); };
 export const phoneMask = v => { const d = String(v).replace(/\D/g, '').replace(/^996(?=\d{9})/, '').slice(0, 9); return [d.slice(0, 3), d.slice(3, 5), d.slice(5, 7), d.slice(7, 9)].filter(Boolean).join(' '); };
-export const initials = n => String(n || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+// Кавычки и знаки не считаем: у «ОсОО «Ак-Сүт»» буквы ОА
+export const initials = n => (String(n || '').match(/[\p{L}\p{N}][^\s]*/gu) || ['?']).map(w => w[0]).slice(0, 2).join('').toUpperCase();
 export const shortName = n => { const [a, b] = String(n || '').split(' '); return b ? a + ' ' + b[0] + '.' : a || ''; };
 
 // ---------- Товары ----------
@@ -74,9 +75,16 @@ export const TYPE = {
   kg: { name: 'Весовой', unit: 'кг', per: 'за кг', packL: null, inU: 'килограммах' },
   piece: { name: 'Штучный', unit: 'шт', per: 'за шт', packL: null, inU: 'штуках' }
 };
+// «90 с / шт», «900 с / коробка»: у штучных и весовых — единица, а не слово «штучный»
+export const perWord = p => { const t = TYPE[p.pack_type] || TYPE.piece; return t.packL ? t.name.toLowerCase() : t.unit; };
 export const VOL_U = { ml: 'мл', l: 'л', g: 'г', kg: 'кг', pcs: 'шт' };
 export const volText = p => p && p.volume ? String(p.volume).replace('.', ',') + ' ' + (VOL_U[p.volume_unit] || '') : '';
 export const nameVol = p => p.name + (volText(p) ? ', ' + volText(p) : '');
+// Строка заказа: объём сервер записал с точкой («0.5 л»), показываем как в каталоге — «0,5 л»
+export const lineName = l => l.name + (l.volume_text ? ', ' + String(l.volume_text).replace('.', ',') : '');
+// Текст для поиска — как его готовит сервер (pb_hooks/lib/search.js): база различает большие и маленькие русские буквы
+export const plain = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/ү/g, 'у').replace(/ө/g, 'о').replace(/ң/g, 'н').replace(/[«»"“”„]/g, '').replace(/\s+/g, ' ').trim();
+export const searchFilter = q => pb.filter('search ~ {:q}', { q: plain(q) });
 export const photoURL = (rec, file, thumb) => file ? pb.files.getURL(rec, file, thumb ? { thumb } : undefined) : '';
 export const prodPhoto = (p, thumb) => p && p.photos && p.photos.length ? photoURL(p, p.photos[0], thumb || '200x200') : '';
 export const catName = id => (S.cats.find(c => c.id === id) || {}).name || '';
@@ -126,7 +134,7 @@ export function errText(err) {
       if (v && v.code === 'validation_required') return (FIELD[k] || k) + ': заполните поле';
       // Свои сообщения PocketBase пишет по-английски — вместо них общий текст
       if (v && v.message) return /[а-яё]/i.test(v.message) ? (FIELD[k] ? FIELD[k] + ': ' : '') + v.message : FIELD[k] ? FIELD[k] + ': проверьте значение' : 'Не получилось, попробуйте ещё раз';
-      if (v && typeof v === 'object') { const f = Object.values(v)[0]; if (f && f.response) return errText({ response: f.response }); }
+      if (v && typeof v === 'object') { const f = Object.values(v)[0]; if (f && f.response) return errText({ status: f.response.status === 429 ? 429 : undefined, response: f.response }); }
     }
   }
   const m = (err.response && err.response.message) || err.message || '';
@@ -139,6 +147,10 @@ export function errText(err) {
 }
 const NOT_UNIQUE = { inn: 'Такой ИНН уже зарегистрирован', phone: 'Этот номер уже зарегистрирован', barcode: 'Такой штрихкод уже есть' };
 const FIELD = { phone: 'Телефон', inn: 'ИНН', name: 'Название', password: 'Пароль', address: 'Адрес', photos: 'Фото', price: 'Цена', barcode: 'Штрихкод' };
+// Ответ 429 на сам пакет или на один из запросов внутри него
+export const tooOften = ex => ex.status === 429 || Object.values((((ex.response || {}).data || {}).requests) || {}).some(x => x && x.response && x.response.status === 429);
+// Сервер сейчас не может ответить: нет связи, перегрузка или перезапуск. Вход при этом не стираем (как в приложении).
+export const serverBusy = ex => !!ex && (ex.status === 0 || ex.status === 429 || ex.status >= 500);
 export async function act(fn, okText) {
   try { const r = await fn(); if (okText) toast(okText); return r === undefined ? true : r; }
   catch (ex) { if (ex && ex.status === 401) return false; toast(errText(ex), true); return false; }

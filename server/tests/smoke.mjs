@@ -534,6 +534,60 @@ console.log("Исправления после аудита");
   for (const x of [S, A, B]) await update("companies", x.company.id, { status: "blocked", block_reason: "конец проверки" }, su);
 }
 
+console.log("Исправления после второго аудита");
+{
+  // Запрос как из интернета: адрес клиента передаёт прокси, и действуют ограничения частоты
+  const web = async (method, path, body, token, ip) => {
+    const r = await fetch(URL_ + path, { method, headers: { "Content-Type": "application/json", "X-Forwarded-For": ip, ...(token ? { Authorization: token } : {}) }, body: JSON.stringify(body) });
+    return { status: r.status, data: await r.json().catch(() => null) };
+  };
+  const S = await register("supplier", "61", "Поставщик Сеть"), A = await register("shop", "62", "ОсОО «Ак-Сүт» Ёлка");
+  for (const x of [S, A]) await update("companies", x.company.id, { status: "active" }, admin);
+  const cat = (await list("categories", su)).data.items[0].id;
+  const add = (name) => ({ method: "POST", url: "/api/collections/products/records", body: { supplier: S.company.id, category: cat, name, pack_type: "piece", price: 10, in_stock: true } });
+
+  const imports = [];
+  for (let k = 0; k < 3; k++) imports.push(await web("POST", "/api/batch", { requests: Array.from({ length: 50 }, (_, i) => add(`Прайс ${k}-${i}`)) }, S.token, "85.26.1.1"));
+  ok(imports.every((r) => r.status === 200), "прайс на 150 новых товаров загружается из интернета", imports.map((r) => r.status));
+  const goods = imports.flatMap((r) => r.data.map((x) => x.body.id));
+  const send = (items) => {
+    const id = ("w" + run + Math.random().toString(36).slice(2) + "000000000000000").slice(0, 15);
+    return web("POST", "/api/batch", { requests: [
+      { method: "POST", url: "/api/collections/orders/records", body: { id, shop: A.company.id, supplier: S.company.id, payment: "now" } },
+      ...items.map((product) => ({ method: "POST", url: "/api/collections/order_items/records", body: { order: id, product, qty: 1 } })),
+    ] }, A.token, "85.26.1.2");
+  };
+  const sent = [await send(goods), await send(goods.slice(0, 40))];
+  ok(sent.every((r) => r.status === 200), "заказы на 150 и 40 товаров подряд уходят из интернета", sent.map((r) => [r.status, r.data?.data]));
+
+  // Пакет: только после входа и без своих заголовков у запросов внутри
+  const ticket = (headers) => ({ method: "POST", url: "/api/collections/support_tickets/records", body: { kind: "password_reset", phone: phone("63"), subject: "Сброс" }, ...(headers ? { headers } : {}) });
+  const n = async () => (await list("support_tickets", su)).data.totalItems, was = await n();
+  const shut = [await web("POST", "/api/batch", { requests: [ticket()] }, "", "85.26.1.3"), await web("POST", "/api/batch", { requests: [ticket({ "X-Forwarded-For": "9.9.9.9" })] }, A.token, "85.26.1.3"), await web("POST", "/api/batch", { requests: [ticket({ Authorization: S.token })] }, A.token, "85.26.1.3")];
+  ok(shut.map((r) => r.status).join() === "401,400,400" && (await n()) === was, "пакет без входа и пакет со своими заголовками не принимаются", shut.map((r) => r.status));
+
+  // Поиск: большие и маленькие буквы, кавычки, ё и кыргызские буквы не мешают
+  const milk = (await create("products", { ...add("Молоко «Көк-Сүт» Ёлочка").body, barcode: "46001234", search: "обман" }, S.token)).data;
+  const found = async (col, q, token) => (await list(col, token, "&filter=" + encodeURIComponent(`search ~ '${q}'`))).data.items || [];
+  const hits = [];
+  for (const q of ["молоко", "кок-сут елочка", "46001234"]) hits.push((await found("products", q, A.token)).some((p) => p.id === milk.id));
+  ok(hits.every(Boolean) && !(await found("products", "обман", A.token)).length, "поиск товара маленькими буквами; своё значение search клиент не поставит", hits);
+  await update("products", milk.id, { name: "Айран" }, S.token);
+  ok((await found("products", "айран", A.token)).some((p) => p.id === milk.id) && (await found("companies", "осоо ак-сут елка", admin)).some((c) => c.id === A.company.id), "поиск обновляется с названием, компании ищутся так же");
+
+  // Вход закрыт: причину видит только тот, кто знает пароль
+  await update("companies", A.company.id, { status: "blocked", block_reason: "ИНН не совпадает" }, admin);
+  const enter = (password) => api("POST", "/api/collections/users/auth-with-password", { identity: A.phone, password });
+  const right = await enter("pass12345"), wrong = await enter("pass54321");
+  ok(right.status === 403 && /Причина: ИНН не совпадает/.test(right.data.message) && wrong.status === 400 && !/ИНН/.test(JSON.stringify(wrong.data)), "вход в отклонённую компанию: причина только при верном пароле", [right, wrong]);
+  await update("companies", S.company.id, { status: "blocked", block_reason: "конец проверки" }, su);
+
+  const comment = await api("GET", "/api/collections/products/records?filter=" + encodeURIComponent("//'\nsupplier.name='x'//'"), null, S.token);
+  ok(comment.status === 400, "условие через связь не спрятать в комментарий", comment.status);
+  const js = await fetch(URL_ + "/app/js/core.js"), again = await fetch(URL_ + "/app/js/core.js", { headers: { "If-Modified-Since": js.headers.get("last-modified") || "" } });
+  ok(js.headers.get("cache-control") === "no-cache" && again.status === 304, "страницы сайта браузер сверяет с сервером, повторно не скачивает", [js.headers.get("cache-control"), again.status]);
+}
+
 console.log("Сжатие ответов: страницы читаются");
 // fetch распаковывает gzip один раз: если ответ сжат дважды, вместо HTML/JSON придут двоичные байты
 const page = async (path) => { const r = await fetch(URL_ + path, { headers: { "Accept-Encoding": "gzip" } }); return { status: r.status, text: await r.text(), enc: r.headers.get("content-encoding") }; };

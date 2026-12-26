@@ -4,8 +4,15 @@
 // Фильтр и сортировка — только по полям самой коллекции. Условие через связь заставляет базу перебирать чужие таблицы, а по
 // числу найденных строк можно было бы гадать о чужих данных.
 function checkFilter(filter, sort) {
-  const text = (filter + " " + sort).replace(/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/g, "''");
-  if (/[A-Za-z_]\w*\s*\.\s*[A-Za-z_@]/.test(text)) throw new BadRequestError("Такой фильтр не поддерживается.");
+  const text = (filter + " " + sort).replace(/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'|\/\//g, (x) => (x === "//" ? x : "''"));
+  // Комментарии в фильтре клиентам не нужны, а кавычка внутри комментария сбила бы разбор строк
+  if (text.indexOf("//") !== -1 || /[A-Za-z_]\w*\s*\.\s*[A-Za-z_@]/.test(text)) throw new BadRequestError("Такой фильтр не поддерживается.");
+}
+
+// Подписка на живые обновления: просит ли она свои условия, порядок или вложенные данные. Запись вида \u0066ilter — то же
+// слово другими знаками; наши клиенты так не пишут.
+function asksMore(options) {
+  return /\\u|"(filter|expand|sort)"/i.test(options);
 }
 
 // Вложенные данные. Прямые связи (заказ → магазин) — по одной записи, их можно. Обратные (поставщик → все его товары)
@@ -44,4 +51,4 @@ function ownFilter(auth, collection) {
   return "";
 }
 
-module.exports = { checkFilter, checkExpand, paramOf, ownFilter };
+module.exports = { checkFilter, checkExpand, asksMore, paramOf, ownFilter };

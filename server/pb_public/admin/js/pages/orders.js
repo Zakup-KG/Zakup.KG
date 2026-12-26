@@ -1,6 +1,6 @@
 // Заказы: все заказы приложения, долги, отмена заказа командой Zakup.KG.
 import {
-  pb, $, esc, tag, muted, count, and, or, byCompany, f, act, rerender, takeTab, debounce, fmtAgo, fmtDate, fmtDateTime, fmtMoney, fmtPhone, toDate, waitText,
+  pb, $, esc, tag, muted, count, and, or, byCompany, like, f, act, rerender, takeTab, debounce, fmtAgo, fmtDate, fmtDateTime, fmtMoney, fmtPhone, toDate, waitText,
   tabs, searchBox, moreRow, emptyRow, drawer, drawerLoading, drawerWants, reasonModal, orderTag, payTag, orderNo, errText
 } from '../core.js';
 import { openCompany } from './companies.js';
@@ -21,7 +21,7 @@ async function searchFilter() {
   if (!st.q) return '';
   const n = st.q.replace(/^№\s*/, '');
   if (/^\d+$/.test(n)) return f('number = {:n}', { n: +n });
-  return or(f('courier_name ~ {:q}', { q: st.q }), await byCompany(st.q, 'shop', 'supplier'));
+  return or(like(st.q, 'courier_name'), await byCompany(st.q, 'shop', 'supplier'));
 }
 
 async function load() {

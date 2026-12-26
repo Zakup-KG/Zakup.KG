@@ -34,6 +34,13 @@
     </div>
   </div>
 
+  <!-- Нет связи при запуске: вход сохранён, можно повторить -->
+  <div class="offline" id="offline" role="alert" hidden>
+    <svg class="ic"><use href="#i-help"/></svg><b>Нет связи с сервером</b>
+    <span class="muted">Проверьте интернет и попробуйте ещё раз</span>
+    <button type="button" class="btn lg" id="offline-retry">Повторить</button>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"><svg class="ic"><use href="#i-check"/></svg><span id="toast-text">Готово</span></div>
   <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Фото товара" hidden>
     <button type="button" class="lb-close" aria-label="Закрыть">×</button>
@@ -204,7 +211,7 @@
       </div>
       <div class="field"><label for="ed-name">Наименование товара</label><input id="ed-name" type="text" placeholder="Например: Молоко «Моё» 3,2%"></div>
       <div class="field"><label for="ed-code">Штрихкод товара</label>
-        <div class="code-row"><input id="ed-code" type="text" inputmode="numeric" placeholder="EAN-13, например 4870001154691"></div>
+        <div class="code-row"><input id="ed-code" type="text" inputmode="numeric" placeholder="Например, 4870001154691"></div>
         </div>
       <div class="field"><label for="ed-cat-q">Категория товара</label>
         <div class="cat-ac"><input id="ed-cat-q" type="text" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="ed-cats" aria-expanded="false" placeholder="Начните вводить, например «мол»">

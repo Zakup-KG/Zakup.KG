@@ -16,7 +16,6 @@ const NEW_DAYS = 14; // «Новинка» — товар добавлен за 
 bool isNew(J p) => DateTime.now().difference(toDate(p['created']) ?? DateTime(2000)).inDays < NEW_DAYS;
 String supName(J p) => '${ex(p, 'supplier')['name'] ?? ''}';
 const VISIBLE = 'in_stock = true && hidden = false && archived = false';
-String searchFilter(String q) => pf('(name ~ {:q} || barcode ~ {:q})', {'q': q});
 const ORDER_MAX = 499; // товаров в одном заказе: пакет на сервере — до 500 запросов
 
 /// Товары по номерам записей. Частями: длина условия в запросе ограничена, и большая корзина целиком не помещалась.
@@ -42,7 +41,7 @@ class ShopCard extends StatelessWidget {
     final price = Text.rich(TextSpan(children: [
       if (old) TextSpan(text: '${fmt(numOf(p['old_price']))} ', style: TextStyle(decoration: TextDecoration.lineThrough, color: z.muted, fontSize: 12, fontWeight: FontWeight.w600)),
       TextSpan(text: '${fmt(numOf(p['price']))} с', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-      TextSpan(text: ' / ${tr(typeOf(p).name.toLowerCase())}', style: TextStyle(color: z.muted, fontSize: 11)),
+      TextSpan(text: ' / ${tr(perWord(p))}', style: TextStyle(color: z.muted, fontSize: 11)),
     ]));
     final Widget add = p['in_stock'] != true
         ? const Pill('Нет в наличии', 'out')
@@ -101,15 +100,8 @@ Widget productGrid(BuildContext context, List<J> list, bool grid) {
   if (!grid) return Column(children: spaced([for (final p in list) ShopCard(p, grid: false)], 10));
   final w = MediaQuery.of(context).size.width;
   final cols = w > 900 ? 4 : w > 600 ? 3 : 2;
-  return GridView.count(
-    crossAxisCount: cols,
-    shrinkWrap: true,
-    physics: const NeverScrollableScrollPhysics(),
-    mainAxisSpacing: 10,
-    crossAxisSpacing: 10,
-    childAspectRatio: .56,
-    children: [for (final p in list) ShopCard(p)],
-  );
+  // Высота ряда — по самой высокой карточке: с постоянной высотой кнопка «+» обрезалась на узком экране и с крупным шрифтом
+  return EqualRows(columns: cols, children: [for (final p in list) ShopCard(p)]);
 }
 
 /// Вид списка: блоками (grid) или списком. По умолчанию как в макете MVP.
@@ -574,8 +566,8 @@ class _CartScreenState extends State<CartScreen> {
             FilterChip(
               selected: c.urgent,
               onSelected: (v) { c.urgent = v; app.saveCart(); },
-              avatar: ZIcon(Icons.local_fire_department, size: 16, color: c.urgent ? Colors.white : z.warn),
-              label: Text(tr('СРОЧНО')),
+              avatar: ZIcon(Icons.local_fire_department, size: 16, color: c.urgent ? z.onWarn : z.warn),
+              label: Text(tr('СРОЧНО'), style: TextStyle(color: c.urgent ? z.onWarn : z.text, fontWeight: FontWeight.w700)),
               selectedColor: z.warn,
             ),
           const Spacer(),

@@ -2,7 +2,7 @@
 import {
   pb, S, R, $, $$, esc, fmt, toast, sheet, closeSheet, go, push, back, nav, renderNav, openTab, errText, act, confirmSheet, working, store,
   items, orderNo, dm, dmy, hm, ago, todayISO, dateValue, supOf, pillOf, rejectText, ORDER_EXPAND, newId,
-  TYPE, volText, nameVol, prodPhoto, zimg, emptyBox, loadingBox, errorBox, moreBtn, view, plural, posWord, callBtns, catName
+  TYPE, volText, nameVol, prodPhoto, zimg, emptyBox, loadingBox, errorBox, moreBtn, view, plural, posWord, callBtns, catName, searchFilter, perWord
 } from './core.js';
 import { qrCard, fillQR, loadSecret, deferTerms, supDeferDays, itemRows, payBlock, invoiceCard, invButtons, prepareInv, hasInvoice } from './common.js';
 import { flag } from './auth.js';
@@ -62,7 +62,7 @@ async function productsByIds(ids) {
 function shopCard(p, grid) {
   const flagNew = isNew(p) ? '<span class="flag new">Новинка</span>' : '';
   const old = p.old_price > p.price ? '<s class="xs muted" style="font-weight:600;margin-right:4px">' + fmt(p.old_price) + '</s>' : '';
-  const price = '<span class="p-price">' + old + fmt(p.price) + ' с <small>/ ' + TYPE[p.pack_type].name.toLowerCase() + '</small></span>';
+  const price = '<span class="p-price">' + old + fmt(p.price) + ' с <small>/ ' + perWord(p) + '</small></span>';
   const sup = '<span class="xs muted">' + esc(supName(p)) + '</span>';
   const inCart = cart.find(c => c.pid === p.id);
   const add = !p.in_stock ? '<span class="pill out" style="font-size:11px">Нет в наличии</span>'
@@ -91,7 +91,6 @@ function cardClick(e) {
 // Перерисовать карточки без нового запроса (прокрутка не сбивается)
 let feedList = [], feedTotal = 0, catList = [], catTotal = 0;
 function redrawCards() { if (nav.cur === 'm-feed') drawFeed(); if (nav.cur === 'm-catalog') drawCatalog(); }
-const searchFilter = q => pb.filter('(name ~ {:q} || barcode ~ {:q})', { q });
 // Пусто: товаров правда нет или каталог ещё закрыт, потому что компания на проверке
 const noGoods = () => (working() ? emptyBox('i-search', 'Ничего не найдено') : emptyBox('i-lock', 'Каталог откроется, когда Zakup.KG проверит вашу компанию'));
 const VISIBLE = 'in_stock = true && hidden = false && archived = false';

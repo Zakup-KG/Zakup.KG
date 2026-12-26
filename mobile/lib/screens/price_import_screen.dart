@@ -125,7 +125,16 @@ class _PriceImportScreenState extends State<PriceImportScreen> {
         f(b);
       }
       try {
-        await b.send();
+        // Сервер просит подождать (слишком частые запросы) — та же часть ещё раз через 3 секунды
+        for (var n = 0;; n++) {
+          try {
+            await b.send();
+            break;
+          } catch (e) {
+            if (n >= 4 || !tooOften(e)) rethrow;
+            await Future<void>.delayed(const Duration(seconds: 3));
+          }
+        }
         done += (ops.length - i) < 50 ? ops.length - i : 50;
       } catch (e) {
         toast('${done > 0 ? '${tr('Сохранено')} $done ${tr('из')} ${ops.length}. ' : ''}${tr('Остальное не сохранилось')}: ${errText(e)}', bad: true);

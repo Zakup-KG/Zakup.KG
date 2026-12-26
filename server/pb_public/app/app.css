@@ -394,6 +394,12 @@ details.desc textarea:focus{border-color:var(--green)}
 .brand-name{font-size:32px;font-weight:800;letter-spacing:-.04em;color:var(--text)}
 .brand-name b{color:var(--mint-ink);font-weight:800}
 
+/* Нет связи при запуске */
+.offline{position:absolute;inset:0;z-index:80;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center}
+.offline[hidden]{display:none}
+.offline .ic{width:40px;height:40px;color:var(--muted)}
+.offline .btn{margin-top:10px;min-width:200px}
+
 /* Заставка (Boot Animation, 1,8 с) */
 .boot{position:absolute;inset:0;z-index:90;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--logo-fg)}
 .boot-stack{display:flex;flex-direction:column;align-items:center;gap:14px;animation:bootLift .6s cubic-bezier(.16,1,.3,1) 2.2s both}

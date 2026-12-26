@@ -75,9 +75,14 @@ export async function checkDocs() {
 }
 
 // ---------- Вход ----------
-function blockedSheet(why) {
-  sheet('<span class="h2">Вход недоступен</span><span class="small muted" style="text-align:center;line-height:1.45">' + esc(why) + '</span>' +
-    '<button type="button" class="btn lg ghost" data-close>Понятно</button>');
+const wrongSheet = () => sheet('<span class="h2">Вход недоступен</span><span class="small muted" style="text-align:center;line-height:1.45">Неверный номер или пароль. Проверьте и попробуйте ещё раз.</span>' +
+  '<button type="button" class="btn lg ghost" data-close>Понятно</button>');
+// Вход закрыт администратором: причина приходит с сервера, рядом — связь с поддержкой.
+function closedSheet(ex) {
+  const why = (/Причина: ([\s\S]+)/.exec((ex.response && ex.response.message) || '') || [])[1];
+  sheet('<span class="h2">Вход закрыт</span>' + (why ? '<span style="text-align:center;line-height:1.45"><span class="muted">Причина:</span> <b class="msg-why">' + esc(why) + '</b></span>' : '') +
+    '<span class="small muted" style="text-align:center;line-height:1.45">Если это ошибка или данные нужно исправить, напишите в поддержку Zakup.KG.</span>' +
+    R.supportLinks() + '<button type="button" class="btn lg ghost" data-close>Закрыть</button>');
 }
 $('#login-form').addEventListener('submit', async e => {
   e.preventDefault();
@@ -88,7 +93,8 @@ $('#login-form').addEventListener('submit', async e => {
     await pb.collection('users').authWithPassword(fullPhone(d), pw);
   } catch (ex) {
     busy(btn, false);
-    if (ex.status === 400) blockedSheet('Неверный номер или пароль. Если данные верные, значит вход закрыт Zakup.KG: напишите в поддержку.');
+    if (ex.status === 400) wrongSheet();
+    else if (ex.status === 403) closedSheet(ex);
     else toast(errText(ex), true);
     return;
   }

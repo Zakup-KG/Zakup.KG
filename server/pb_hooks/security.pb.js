@@ -28,6 +28,9 @@ routerUse((e) => {
   if (path.startsWith("/app/") || path.startsWith("/admin/")) {
     const headers = require(`${__hooks}/lib/headers.js`);
     for (const k in headers) e.response.header().set(k, headers[k]);
+    // Страницы и скрипты браузер каждый раз сверяет с сервером (если не менялись — ответ пустой): после обновления сервера
+    // никто не остаётся на старой версии. Готовые библиотеки меняются редко — на сутки.
+    e.response.header().set("Cache-Control", path.indexOf("/vendor/") !== -1 ? "max-age=86400" : "no-cache");
   }
   return e.next();
 });
@@ -57,8 +60,15 @@ routerUse((e) => {
   return e.next();
 });
 
-// То же для запросов внутри пакета.
+// То же для запросов внутри пакета. Пакет — только после входа: приложению, сайту и ZSklad без входа он не нужен.
+// Свои заголовки у запросов внутри пакета не принимаем: ограничения частоты считаются по адресу из настоящего запроса.
 onBatchRequest((e) => {
+  if (!e.auth) throw new UnauthorizedError("Войдите в аккаунт.");
+  for (const q of e.batch) {
+    for (const k in q.headers || {}) {
+      if (!/^(content-type|accept-language)$/i.test(k)) throw new BadRequestError("Такой запрос не поддерживается.");
+    }
+  }
   if (!(e.auth && (e.auth.isSuperuser() || e.auth.collection().name === "admins"))) {
     const query = require(`${__hooks}/lib/query.js`);
     for (const q of e.batch) query.checkExpand(query.paramOf(q.url, "expand"));
@@ -71,8 +81,7 @@ onRealtimeSubscribeRequest((e) => {
   if (!(e.auth && (e.auth.isSuperuser() || e.auth.collection().name === "admins"))) {
     const query = require(`${__hooks}/lib/query.js`);
     for (const topic of e.subscriptions) {
-      const options = query.paramOf(topic, "options");
-      if (options && /"(filter|expand|sort)"/.test(options)) throw new BadRequestError("Такая подписка не поддерживается.");
+      if (query.asksMore(query.paramOf(topic, "options"))) throw new BadRequestError("Такая подписка не поддерживается.");
     }
   }
   return e.next();
