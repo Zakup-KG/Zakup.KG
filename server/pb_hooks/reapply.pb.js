@@ -22,24 +22,45 @@ routerAdd("POST", "/api/zakup/company/reapply", (e) => {
     if (status === "pending") throw new BadRequestError("Заявка уже отправлена. Дождитесь ответа Zakup.KG.");
     if (status !== "rejected") throw new BadRequestError("Снова отправить можно только отклонённую заявку.");
     if (z.innTaken(tx, inn, id)) throw new BadRequestError("Такой ИНН уже зарегистрирован");
-    c.set("name", name);
-    c.set("inn", inn);
-    c.set("address", address);
-    c.set("phone", phone);
+    const next = { name: name, inn: inn, address: address, phone: phone }, changes = {};
+    for (const k in next) {
+      changes[k] = { old: c.getString(k), new: next[k] };
+      c.set(k, next[k]);
+    }
     c.set("status", "pending");
     tx.save(c);
     // Прежний запрос на изменение данных больше не нужен: одобренный позже, он вернул бы старые данные.
     for (const r of tx.findRecordsByFilter("profile_change_requests", "company = {:c} && status = 'new'", "", 0, 0, { c: id })) tx.delete(r);
+    // «Было → стало» для сотрудника Zakup.KG и для журнала (z.reapplyChanges). Решения по этой записи не нужно: данные уже в карточке.
+    const log = new Record(tx.findCollectionByNameOrId("profile_change_requests"));
+    log.load({ company: id, requested_by: u.id, changes: changes, status: "approved" });
+    tx.save(log);
   });
   return e.json(200, { ok: true });
 }, $apis.requireAuth("users"));
 
 // Решение по заявке: компания получает уведомление (и push), причина отказа — в нём же.
+// Решают по тем данным, которые видели: админка присылает их в seen. Компания успела их изменить — сотрудник проверяет снова.
 onRecordUpdateRequest((e) => {
-  const r = e.record, from = r.original().getString("status"), to = r.getString("status");
+  const r = e.record, was = r.original(), from = was.getString("status"), to = r.getString("status");
   if (to === "active") r.set("block_reason", "");
-  e.next();
-  if (from === to || (from !== "pending" && from !== "rejected") || (to !== "active" && to !== "rejected")) return;
+  if (from === to || (from !== "pending" && from !== "rejected") || (to !== "active" && to !== "rejected")) return e.next();
+
+  const seen = (e.requestInfo().body || {})["seen"] || {};
+  const app = e.app;
+  try {
+    app.runInTransaction((tx) => {
+      e.app = tx;
+      const now = tx.findRecordById("companies", r.id);
+      const same = (f) => now.getString(f) === (typeof seen[f] === "string" ? seen[f] : was.getString(f));
+      if (now.getString("status") !== from || !["name", "inn", "city", "address", "phone"].every(same)) {
+        throw new BadRequestError("Заявка изменилась, пока была открыта. Проверьте данные ещё раз.");
+      }
+      e.next();
+    });
+  } finally {
+    e.app = app;
+  }
   const why = r.getString("block_reason").trim().replace(/\.+$/, "");
   try {
     require(`${__hooks}/lib/zakup.js`).notify(e.app, {

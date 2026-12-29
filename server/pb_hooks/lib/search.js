@@ -10,4 +10,13 @@ function fill(record) {
   record.set("search", plain(FIELDS[name].map((f) => record.getString(f)).join(" ")).slice(0, 1000));
 }
 
-module.exports = { plain, fill };
+// Название и штрихкод одного товара изменили двумя запросами сразу: собираем текст заново из того, что оказалось в базе.
+function refresh(app, id) {
+  const r = app.findRecordById("products", id), was = r.getString("search");
+  fill(r);
+  if (r.getString("search") === was) return;
+  app.db().newQuery("UPDATE products SET search = {:s} WHERE id = {:id} AND name = {:name} AND barcode = {:barcode}")
+    .bind({ s: r.getString("search"), id: id, name: r.getString("name"), barcode: r.getString("barcode") }).execute();
+}
+
+module.exports = { plain, fill, refresh };

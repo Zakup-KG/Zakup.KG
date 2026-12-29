@@ -74,7 +74,7 @@ class ProfileScreen extends StatelessWidget {
             load: load,
             listen: [tickOf('profile'), app.ordersTick],
             build: (context, d, reload) => pullList(onRefresh: reload, children: [
-              pendingBanner(context, app.role!, app.co),
+              pendingBanner(context, app.role!, app.co, top: 0, side: 0),
               Row(children: [
                 GestureDetector(onTap: () => pickAvatar(context).then((_) => reload()), child: Stack(children: [
                   Avatar('${courier ? me['name'] : co['name']}', url: av, size: 64),
@@ -162,12 +162,12 @@ void editDeferDays(BuildContext context, VoidCallback done) {
 }
 
 /// Полоса сверху: компания на проверке или заявка отклонена (тогда — причина и кнопка «Исправить и отправить снова»).
-Widget pendingBanner(BuildContext context, String role, J? co) {
+Widget pendingBanner(BuildContext context, String role, J? co, {double top = 12, double side = 16}) {
   final z = zk(context);
   if (co?['status'] == 'rejected') {
     final why = '${co!['block_reason'] ?? ''}';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: EdgeInsets.fromLTRB(side, top, side, 10),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(color: z.redBg, borderRadius: BorderRadius.circular(14)),
@@ -185,7 +185,7 @@ Widget pendingBanner(BuildContext context, String role, J? co) {
       : role == 'supplier'
           ? 'Компания на проверке Zakup.KG. Товары и заказы откроются после проверки.'
           : 'Компания поставщика на проверке Zakup.KG.';
-  return Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 10), child: InfoLine(Icons.help_outline, tr(t), kind: 'amber'));
+  return Padding(padding: EdgeInsets.fromLTRB(side, top, side, 10), child: InfoLine(Icons.help_outline, tr(t), kind: 'amber'));
 }
 
 /// Повторная заявка после отказа. Ответ мог не дойти, или Zakup.KG уже решил иначе: показываем то, что на сервере.

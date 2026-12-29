@@ -300,7 +300,11 @@ String lineName(J l) => '${l['name']}${'${l['volume_text'] ?? ''}'.isNotEmpty ? 
 /// Текст для поиска — как его готовит сервер (pb_hooks/lib/search.js): база различает большие и маленькие русские буквы.
 String plain(String s) => s.toLowerCase().replaceAll('ё', 'е').replaceAll('ү', 'у').replaceAll('ө', 'о').replaceAll('ң', 'н')
     .replaceAll(RegExp('[«»"“”„]'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
-String searchFilter(String q) => pf('search ~ {:q}', {'q': plain(q)});
+/// Каждое слово ищем отдельно, дефис — как пробел: «ак сут» и «сут молоко» находят «Молоко Ак-Сүт».
+String searchFilter(String q) {
+  final words = plain(q).split(RegExp(r'[\s\-‐‑–—%\\]+')).where((w) => w.isNotEmpty).take(6);
+  return words.isEmpty ? "id = ''" : words.map((w) => pf('search ~ {:w}', {'w': w})).join(' && ');
+}
 
 String fileURL(J? rec, String? file, {String? thumb}) {
   if (rec == null || file == null || file.isEmpty) return '';

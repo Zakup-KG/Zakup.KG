@@ -4,9 +4,30 @@
 // Фильтр и сортировка — только по полям самой коллекции. Условие через связь заставляет базу перебирать чужие таблицы, а по
 // числу найденных строк можно было бы гадать о чужих данных.
 function checkFilter(filter, sort) {
-  const text = (filter + " " + sort).replace(/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'|\/\//g, (x) => (x === "//" ? x : "''"));
-  // Комментарии в фильтре клиентам не нужны, а кавычка внутри комментария сбила бы разбор строк
-  if (text.indexOf("//") !== -1 || /[A-Za-z_]\w*\s*\.\s*[A-Za-z_@]/.test(text)) throw new BadRequestError("Такой фильтр не поддерживается.");
+  for (const part of [filter, sort]) {
+    for (const pairs of [true, false]) {
+      const text = outsideQuotes(String(part || ""), pairs);
+      // Комментарии в фильтре клиентам не нужны, а кавычка внутри комментария сбила бы разбор строк
+      if (text.indexOf("//") !== -1 || /[A-Za-z_]\w*\s*\.\s*[A-Za-z_@]/.test(text)) throw new BadRequestError("Такой фильтр не поддерживается.");
+    }
+  }
+}
+
+// Фильтр без текста в кавычках. Где текст кончается, версии PocketBase решают по-разному: в новых «\» относится к следующему
+// знаку (pairs), в прежних смотрят только на знак перед кавычкой. Проверяем оба прочтения.
+function outsideQuotes(s, pairs) {
+  let out = "", quote = "", escaped = false;
+  for (const ch of s) {
+    if (!quote) {
+      if (ch === "'" || ch === '"') { quote = ch; escaped = false; } else out += ch;
+    } else if (ch === quote && !escaped) {
+      quote = "";
+      out += "''";
+    } else {
+      escaped = ch === "\\" && !(pairs && escaped);
+    }
+  }
+  return out;
 }
 
 // Подписка на живые обновления: просит ли она свои условия, порядок или вложенные данные. Запись вида \u0066ilter — то же

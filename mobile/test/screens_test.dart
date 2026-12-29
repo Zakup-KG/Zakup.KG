@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pocketbase/pocketbase.dart' show ClientException;
+import 'package:pocketbase/pocketbase.dart' show ClientException, PocketBase;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zakup_kg/core.dart';
 import 'package:zakup_kg/screens/common.dart' show pendingBanner;
@@ -49,6 +49,10 @@ void main() {
   test('поиск: маленькими буквами, без кавычек, кыргызские буквы как русские', () {
     expect(plain('  МОЛОКО «Ак-Сүт»  Ёлка '), 'молоко ак-сут елка');
     expect(plain('Көк өң'), 'кок он');
+    pb = PocketBase('http://127.0.0.1');
+    expect(searchFilter('Ак сүт'), 'search ~ "ак" && search ~ "сут"');
+    expect(searchFilter(' сүт-молоко 2,5% '), 'search ~ "сут" && search ~ "молоко" && search ~ "2,5"');
+    expect(searchFilter('-'), "id = ''");
   });
 
   test('подписи: объём с запятой, цена за штуку, буквы в кружке', () {

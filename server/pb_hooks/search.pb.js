@@ -7,6 +7,9 @@ onRecordCreate((e) => {
 }, "products", "companies", "users");
 
 onRecordUpdate((e) => {
-  require(`${__hooks}/lib/search.js`).fill(e.record);
+  const search = require(`${__hooks}/lib/search.js`), r = e.record;
+  search.fill(r);
+  const changed = r.getString("search") !== r.original().getString("search");
   e.next();
+  if (changed && r.collection().name === "products") search.refresh(e.app, r.id);
 }, "products", "companies", "users");

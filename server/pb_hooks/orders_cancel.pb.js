@@ -33,18 +33,17 @@ onRecordCreateRequest((e) => {
   e.next();
 }, "orders");
 
-// Магазин отменяет, а поставщик в ту же секунду принимает: побеждает первый, второй получает объяснение. Без этой проверки
-// отменённый заказ мог снова оказаться «в работе».
+// Два изменения одного заказа в ту же секунду: побеждает первое, второй человек получает объяснение. Магазин отменяет, а
+// поставщик принимает; доставщик отмечает доставку, а поставщик передаёт заказ другому доставщику.
 onRecordUpdateRequest((e) => {
-  const r = e.record, was = r.original().getString("status");
-  r.set("shop_cancelled", r.original().getBool("shop_cancelled"));
-  if (r.getString("status") === was) return e.next();
+  const r = e.record, was = r.original();
+  r.set("shop_cancelled", was.getBool("shop_cancelled"));
   const app = e.app;
   try {
     app.runInTransaction((tx) => {
       e.app = tx;
       const now = tx.findRecordById("orders", r.id);
-      if (now.getString("status") !== was) {
+      if (["status", "courier", "payment", "paid"].some((f) => String(now.get(f)) !== String(was.get(f)))) {
         throw new BadRequestError(now.getBool("shop_cancelled") ? "Магазин уже отменил этот заказ." : "Заказ уже изменился. Обновите страницу.");
       }
       e.next();
