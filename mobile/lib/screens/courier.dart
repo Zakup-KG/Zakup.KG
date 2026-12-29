@@ -5,6 +5,7 @@ import '../core.dart';
 import '../i18n.dart';
 import '../state.dart';
 import '../ui.dart';
+import 'common.dart' show pendingBanner;
 import 'docs.dart';
 import 'home.dart';
 

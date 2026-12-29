@@ -29,7 +29,7 @@ async function load() {
   return { counts: Object.fromEntries(FILTERS.map((x, i) => [x[0], counts[i]])), list, resets };
 }
 
-const statusTag = u => u.blocked ? tag('Заблокирован', 'red') : u.expand?.company?.status === 'blocked' ? tag('Компания заблокирована', 'red') : tag('Активен', 'green');
+const statusTag = u => u.blocked ? tag('Заблокирован', 'red') : u.expand?.company?.status === 'blocked' ? tag('Компания заблокирована', 'red') : u.expand?.company?.status === 'rejected' ? tag('Заявка отклонена', 'red') : tag('Активен', 'green');
 const phoneCell = u => shown.has(u.id) ? esc(fmtPhone(phones[u.id] || u.phone)) : esc(maskPhone(u.phone));
 
 function view(d) {

@@ -9,6 +9,7 @@ import '../i18n.dart';
 import '../img_cache.dart';
 import '../state.dart';
 import '../ui.dart';
+import 'common.dart' show pendingBanner;
 import 'docs.dart';
 import 'home.dart';
 

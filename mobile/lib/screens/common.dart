@@ -129,7 +129,8 @@ class ProfileScreen extends StatelessWidget {
       );
 }
 
-// Изменение данных компании: заявка, её одобряет Zakup.KG
+// Изменение данных компании: заявка, её одобряет Zakup.KG. Если заявку новой компании отклонили — та же форма с причиной,
+// и компания снова уходит на проверку. Менять что-то не обязательно: например, по прошлой заявке не дозвонились.
 const EDIT_F = [('name', 'Название'), ('inn', 'ИНН'), ('address', 'Адрес'), ('phone', 'Телефон')];
 // Срок отсрочки поставщика: меняет сам, действует для новых заказов.
 void editDeferDays(BuildContext context, VoidCallback done) {
@@ -160,9 +161,48 @@ void editDeferDays(BuildContext context, VoidCallback done) {
   });
 }
 
+/// Полоса сверху: компания на проверке или заявка отклонена (тогда — причина и кнопка «Исправить и отправить снова»).
+Widget pendingBanner(BuildContext context, String role, J? co) {
+  final z = zk(context);
+  if (co?['status'] == 'rejected') {
+    final why = '${co!['block_reason'] ?? ''}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(color: z.redBg, borderRadius: BorderRadius.circular(14)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(tr('Заявка отклонена'), style: TextStyle(color: z.red, fontWeight: FontWeight.w800)),
+          if (why.isNotEmpty) ...[const Gap(4), Text(why, maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))],
+          if (role != 'courier') ...[const Gap(10), OutlinedButton(onPressed: () => editData(context, null, () {}), child: Text(tr('Исправить и отправить снова')))],
+        ]),
+      ),
+    );
+  }
+  if (co?['status'] != 'pending') return const SizedBox.shrink();
+  final t = role == 'shop'
+      ? 'Компания на проверке Zakup.KG. Каталог и заказы откроются после проверки.'
+      : role == 'supplier'
+          ? 'Компания на проверке Zakup.KG. Товары и заказы откроются после проверки.'
+          : 'Компания поставщика на проверке Zakup.KG.';
+  return Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 10), child: InfoLine(Icons.help_outline, tr(t), kind: 'amber'));
+}
+
+/// Повторная заявка после отказа. Ответ мог не дойти, или Zakup.KG уже решил иначе: показываем то, что на сервере.
+Future<bool> _reapply(Map<String, String> v) async {
+  final ok = await act(() => pb.send<dynamic>('/api/zakup/company/reapply', method: 'POST', body: v), tr('Заявка отправлена. Zakup.KG проверит компанию'));
+  try {
+    app.co = (await pb.collection('companies').getOne('${app.co!['id']}')).toJson();
+    app.refresh();
+    return app.co!['status'] != 'rejected';
+  } catch (_) {
+    return ok;
+  }
+}
+
 void editData(BuildContext context, J? r, VoidCallback done) {
-  final co = app.co!;
-  if (r != null && r['status'] == 'new') {
+  final co = app.co!, again = co['status'] == 'rejected';
+  if (!again && r != null && r['status'] == 'new') {
     final ch = (r['changes'] as Map?) ?? {};
     sheet(context, (c) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SheetTitle(tr('Изменения на проверке')),
@@ -181,6 +221,7 @@ void editData(BuildContext context, J? r, VoidCallback done) {
   }
   final cur = {'name': '${co['name'] ?? ''}', 'inn': '${co['inn'] ?? ''}', 'address': '${co['address'] ?? ''}', 'phone': fullPhone(ph9('${co['phone'] ?? ''}'.isEmpty ? app.me!['phone'] : co['phone']))};
   final name = TextEditingController(text: cur['name']), inn = TextEditingController(text: cur['inn']), addr = TextEditingController(text: cur['address']), phone = TextEditingController(text: maskPhone(ph9(cur['phone'])));
+  final why = '${again ? co['block_reason'] ?? '' : r != null && r['status'] == 'rejected' ? r['reject_reason'] ?? '' : ''}';
   sheet(context, (c) {
     String? err;
     var busy = false;
@@ -191,8 +232,8 @@ void editData(BuildContext context, J? r, VoidCallback done) {
         return {for (final f in EDIT_F) if (v[f.$1] != cur[f.$1]) f.$1: {'old': cur[f.$1]!, 'new': v[f.$1]!}};
       }
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SheetTitle(tr('Редактировать данные')),
-        if (r != null && r['status'] == 'rejected' && '${r['reject_reason'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: InfoLine(Icons.close, '${tr('Прошлый запрос отклонён')}: ${r['reject_reason']}', kind: 'red')),
+        SheetTitle(tr(again ? 'Исправить заявку' : 'Редактировать данные')),
+        if (why.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: InfoLine(Icons.close, '${again ? tr('Причина:') : '${tr('Прошлый запрос отклонён')}:'} $why', kind: 'red')),
         TextField(controller: name, onChanged: (_) => set(() {}), decoration: InputDecoration(prefixIcon: const ZIcon(Icons.storefront_outlined), hintText: tr('Название'))),
         const Gap(10),
         TextField(controller: inn, onChanged: (_) => set(() {}), keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(14)], decoration: InputDecoration(prefixIcon: const ZIcon(Icons.badge_outlined), hintText: tr('ИНН / ПИН (14 цифр)'))),
@@ -203,7 +244,7 @@ void editData(BuildContext context, J? r, VoidCallback done) {
         if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: TextStyle(color: zk(c).red, fontWeight: FontWeight.w700))),
         const Gap(12),
         FilledButton(
-          onPressed: busy || diff().isEmpty ? null : () async {
+          onPressed: busy || (!again && diff().isEmpty) ? null : () async {
             final v = vals(), bad = <String>[];
             if (v['name']!.length < 2) bad.add('название');
             if (v['inn']!.length != 14) bad.add('ИНН из 14 цифр');
@@ -211,10 +252,10 @@ void editData(BuildContext context, J? r, VoidCallback done) {
             if (ph9(v['phone']).length != 9) bad.add('номер из 9 цифр');
             if (bad.isNotEmpty) return set(() => err = '${tr('Проверьте')}: ${bad.map(tr).join(', ')}');
             set(() => busy = true);
-            final ok = await act(() => pb.collection('profile_change_requests').create(body: {'company': co['id'], 'requested_by': app.uid, 'changes': diff()}), tr('Изменения отправлены на проверку'));
+            final ok = again ? await _reapply(v) : await act(() => pb.collection('profile_change_requests').create(body: {'company': co['id'], 'requested_by': app.uid, 'changes': diff()}), tr('Изменения отправлены на проверку'));
             if (ok && c.mounted) { Navigator.pop(c); done(); } else { set(() => busy = false); }
           },
-          child: Text(tr('Отправить на проверку')),
+          child: Text(tr(again ? 'Отправить снова' : 'Отправить на проверку')),
         ),
         const Gap(8),
         OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(tr('Отмена'))),

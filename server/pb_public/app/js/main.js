@@ -9,11 +9,12 @@ import { initLang } from './i18n.js';
 
 R.openTab = openTab;
 
-// Полоса «компания на проверке» сверху каждого раздела
+// Полоса «компания на проверке» или «заявка отклонена» сверху каждого раздела
 $$('.screen[data-tab] .body').forEach(b => {
   const d = document.createElement('div');
   d.className = 'banner-off pend-banner'; d.dataset.pending = ''; d.hidden = true;
-  d.innerHTML = '<svg class="ic"><use href="#i-help"/></svg><span></span>';
+  d.innerHTML = '<svg class="ic"><use href="#i-help"/></svg><div class="pend-in"><span class="pend-t"></span><span class="msg-why" hidden></span>' +
+    '<button type="button" class="btn sm-add ghost" data-reapply hidden>Исправить и отправить снова</button></div>';
   b.prepend(d);
 });
 

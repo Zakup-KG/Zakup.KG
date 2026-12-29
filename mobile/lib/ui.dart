@@ -847,17 +847,6 @@ class Avatar extends StatelessWidget {
   }
 }
 
-/// Полоса сверху: компания на проверке
-Widget pendingBanner(BuildContext context, String role, J? co) {
-  if (co?['status'] != 'pending') return const SizedBox.shrink();
-  final t = role == 'shop'
-      ? 'Компания на проверке Zakup.KG. Каталог и заказы откроются после проверки.'
-      : role == 'supplier'
-          ? 'Компания на проверке Zakup.KG. Товары и заказы откроются после проверки.'
-          : 'Компания поставщика на проверке Zakup.KG.';
-  return Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 10), child: InfoLine(Icons.help_outline, tr(t), kind: 'amber'));
-}
-
 Timer debounce(Timer? t, VoidCallback f, [int ms = 300]) {
   t?.cancel();
   return Timer(Duration(milliseconds: ms), f);

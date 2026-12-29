@@ -616,13 +616,69 @@ console.log("Исправления после второго аудита");
   await update("companies", A.company.id, { status: "blocked", block_reason: "ИНН не совпадает" }, admin);
   const enter = (password) => api("POST", "/api/collections/users/auth-with-password", { identity: A.phone, password });
   const right = await enter("pass12345"), wrong = await enter("pass54321");
-  ok(right.status === 403 && /Причина: ИНН не совпадает/.test(right.data.message) && wrong.status === 400 && !/ИНН/.test(JSON.stringify(wrong.data)), "вход в отклонённую компанию: причина только при верном пароле", [right, wrong]);
+  ok(right.status === 403 && /Причина: ИНН не совпадает/.test(right.data.message) && wrong.status === 400 && !/ИНН/.test(JSON.stringify(wrong.data)), "вход в заблокированную компанию: причина только при верном пароле", [right, wrong]);
   await update("companies", S.company.id, { status: "blocked", block_reason: "конец проверки" }, su);
 
   const comment = await api("GET", "/api/collections/products/records?filter=" + encodeURIComponent("//'\nsupplier.name='x'//'"), null, S.token);
   ok(comment.status === 400, "условие через связь не спрятать в комментарий", comment.status);
   const js = await fetch(URL_ + "/app/js/core.js"), again = await fetch(URL_ + "/app/js/core.js", { headers: { "If-Modified-Since": js.headers.get("last-modified") || "" } });
   ok(js.headers.get("cache-control") === "no-cache" && again.status === 304, "страницы сайта браузер сверяет с сервером, повторно не скачивает", [js.headers.get("cache-control"), again.status]);
+}
+
+console.log("Повторная заявка компании");
+{
+  const N = await register("supplier", "71", "Поставщик Новый"), M = await register("shop", "72", "Магазин Готовый");
+  const again = (body, token) => api("POST", "/api/zakup/company/reapply", body, token);
+  const good = { name: "ОсОО «Исправленный»", inn: inn("73"), address: "Бишкек, Чуй 10", phone: "0700 12-34-56" };
+  const co = async () => (await view("companies", N.company.id, su)).data;
+  const news = async (x) => (await list("notifications", x.token, "&sort=-created")).data.items.map((n) => n.text);
+  await update("companies", M.company.id, { status: "active" }, admin);
+  ok((await news(M))[0] === "Компания проверена, можно работать", "одобренная компания получает уведомление", await news(M));
+
+  const early = await again(good, N.token), active = await again(good, M.token), anon = await again(good);
+  ok(early.status === 400 && /Дождитесь ответа/.test(early.data.message) && active.status === 400 && anon.status === 401, "снова отправить можно только отклонённую заявку", [early, active, anon.status]);
+
+  await create("profile_change_requests", { company: N.company.id, requested_by: N.user.id, changes: { name: "Старый запрос" } }, N.token);
+  await update("companies", N.company.id, { status: "rejected", block_reason: "ИНН не найден в базе." }, admin);
+  const t = await login("users", N.phone, "pass12345"), mine = (await view("companies", N.company.id, t)).data;
+  ok(!!t && mine.status === "rejected" && mine.block_reason === "ИНН не найден в базе.", "отклонённая компания входит и видит причину", mine);
+  ok((await news(N))[0] === "Заявка отклонена: ИНН не найден в базе. Исправьте данные в профиле и отправьте снова.", "и получает уведомление с причиной", await news(N));
+  const log = (await list("audit_log", admin, "&sort=-created")).data.items.find((x) => x.target === "Поставщик Новый");
+  ok(log?.action === "Отклонил заявку компании" && log.reason === "ИНН не найден в базе.", "отказ записан в журнал", log);
+
+  // Права — как у компании на проверке: ни товаров, ни доставщиков, ни смены статуса в обход Zakup.KG
+  const closed = [
+    await create("products", { supplier: N.company.id, category: (await list("categories", t)).data.items[0].id, name: "x", pack_type: "piece", price: 1 }, t),
+    await create("users", { phone: phone("74"), name: "Доставщик", role: "courier", password: "pass12345", passwordConfirm: "pass12345" }, t),
+    await update("companies", N.company.id, { status: "active" }, t),
+    await update("companies", N.company.id, { name: "Другое" }, t),
+  ].map((r) => r.status);
+  ok(closed.every((s) => s >= 400) && !(await list("products", t)).data.items.length, "до одобрения товары, доставщики и статус закрыты", closed);
+
+  const bad = [{ ...good, inn: "123" }, { ...good, name: " " }, { ...good, address: "" }, { ...good, phone: "12" }, { ...good, name: ["x"] }, { ...good, name: "я".repeat(201) }, {}];
+  const badRes = await Promise.all(bad.map((b) => again(b, t)));
+  ok(badRes.every((r) => r.status === 400 && /[а-я]/i.test(r.data.message)) && (await co()).status === "rejected", "неверные данные не принимаются", badRes.map((r) => [r.status, r.data?.message]));
+  const taken = await again({ ...good, inn: M.company.inn }, t);
+  ok(taken.status === 400 && /^Такой ИНН уже зарегистрирован/.test(taken.data.message), "чужой ИНН не принимается", taken.data);
+
+  const both = await Promise.all([again({ ...good, status: "active", type: "shop" }, t), again(good, t)]);
+  const sent = await co();
+  ok(both.map((r) => r.status).sort().join() === "200,400" && sent.status === "pending" && sent.type === "supplier", "заявка уходит на проверку один раз, статус и тип из запроса не берутся", [both, sent.status, sent.type]);
+  ok(sent.name === good.name && sent.inn === good.inn && sent.address === good.address && sent.phone === "+996700123456" && sent.search.includes("исправленный"), "новые данные сохранены", sent);
+  ok(sent.block_reason === "ИНН не найден в базе." && !(await list("profile_change_requests", t)).data.items.length, "админ видит прошлую причину; старый запрос на изменение убран", sent.block_reason);
+
+  await update("companies", N.company.id, { status: "rejected", block_reason: "Телефон не отвечает" }, admin);
+  await again(good, t);
+  await update("companies", N.company.id, { status: "active" }, admin);
+  const done = await co();
+  ok(done.status === "active" && done.block_reason === "" && (await news(N))[0] === "Компания проверена, можно работать", "после одобрения компания работает, причина стёрта", [done.status, done.block_reason]);
+
+  const cour = await create("users", { phone: phone("74"), name: "Доставщик", role: "courier", password: "pass12345", passwordConfirm: "pass12345" }, t);
+  await update("companies", N.company.id, { status: "rejected", block_reason: "x" }, su);
+  ok((await again(good, await login("users", phone("74"), "pass12345"))).status === 403 && cour.status === 200, "доставщик заявку не отправляет");
+  await update("companies", N.company.id, { status: "blocked", block_reason: "Мошенничество" }, admin);
+  ok((await again(good, t)).status >= 400 && (await co()).status === "blocked" && !(await login("users", N.phone, "pass12345")), "заблокированная компания не входит и заявку не отправит");
+  await update("companies", M.company.id, { status: "blocked", block_reason: "конец проверки" }, su);
 }
 
 console.log("Сжатие ответов: страницы читаются");

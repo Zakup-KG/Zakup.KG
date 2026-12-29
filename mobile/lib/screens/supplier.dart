@@ -12,6 +12,7 @@ import '../i18n.dart';
 import '../state.dart';
 import '../ui.dart';
 import 'auth.dart';
+import 'common.dart' show pendingBanner;
 import 'docs.dart';
 import 'home.dart';
 import 'price_import_screen.dart';
