@@ -272,11 +272,12 @@ export function syncHeader() {
 }
 R.syncHeader = syncHeader;
 
-// Изменение данных компании: заявка, одобряет Zakup.KG
+// Изменение данных компании: заявка, одобряет Zakup.KG. Если заявку новой компании отклонили — та же форма с причиной,
+// и компания снова уходит на проверку. Менять что-то не обязательно: например, по прошлой заявке не дозвонились.
 const EDIT_F = [['name', 'Название'], ['inn', 'ИНН'], ['address', 'Адрес'], ['phone', 'Телефон']];
 function openEditData() {
-  const co = S.co, r = lastReq;
-  if (r && r.status === 'new') {
+  const co = S.co, r = lastReq, again = co.status === 'rejected';
+  if (!again && r && r.status === 'new') {
     const ch = r.changes || {};
     sheet('<span class="h2">Изменения на проверке</span><div class="card" style="padding:2px 14px;text-align:left">' +
       Object.keys(ch).map(k => '<div class="chg"><span class="xs muted">' + esc((EDIT_F.find(f => f[0] === k) || [k, k])[1]) + '</span><s class="small">' + esc(k === 'phone' ? fmtPhone(ch[k].old) : ch[k].old) + '</s><b>' + esc(k === 'phone' ? fmtPhone(ch[k].new) : ch[k].new) + '</b></div>').join('') + '</div>' +
@@ -284,34 +285,42 @@ function openEditData() {
     return;
   }
   const cur = { name: co.name, inn: co.inn, address: co.address, phone: co.phone || S.me.phone };
-  const rej = r && r.status === 'rejected' && r.reject_reason ? '<div class="banner-off"><svg class="ic"><use href="#i-x"/></svg><span>Прошлый запрос отклонён: ' + esc(r.reject_reason) + '</span></div>' : '';
-  sheet('<span class="h2">Редактировать данные</span>' + rej + '<form id="er-form" novalidate style="display:flex;flex-direction:column;gap:10px;width:100%">' +
+  const why = again ? co.block_reason : r && r.status === 'rejected' ? r.reject_reason : '';
+  const rej = why ? '<div class="banner-off"><svg class="ic"><use href="#i-x"/></svg><span>' + (again ? 'Причина:' : 'Прошлый запрос отклонён:') + ' <span class="msg-why">' + esc(why) + '</span></span></div>' : '';
+  sheet('<span class="h2">' + (again ? 'Исправить заявку' : 'Редактировать данные') + '</span>' + rej + '<form id="er-form" novalidate style="display:flex;flex-direction:column;gap:10px;width:100%">' +
     '<label class="inp"><svg class="ic"><use href="#i-store"/></svg><input type="text" id="er-name" placeholder="Название"></label>' +
     '<label class="inp"><svg class="ic"><use href="#i-doc"/></svg><input type="text" inputmode="numeric" id="er-inn" placeholder="ИНН / ПИН (14 цифр)"></label>' +
     '<label class="inp"><svg class="ic"><use href="#i-pin"/></svg><input type="text" id="er-addr" placeholder="' + esc($('#pr-addr-l').textContent) + '"></label>' +
     '<label class="inp"><svg class="ic"><use href="#i-phone"/></svg><span class="cc">+996</span><input type="text" inputmode="numeric" id="er-phone" placeholder="Номер телефона"></label>' +
     '<span class="err" id="er-err" hidden style="color:var(--red);font-weight:700;font-size:13px"></span>' +
-    '<button type="submit" class="btn lg" id="er-ok" disabled>Отправить на проверку</button><button type="button" class="btn lg ghost" data-close>Отмена</button></form>');
+    '<button type="submit" class="btn lg" id="er-ok"' + (again ? '>Отправить снова' : ' disabled>Отправить на проверку') + '</button><button type="button" class="btn lg ghost" data-close>Отмена</button></form>');
   $('#er-name').value = cur.name; $('#er-inn').value = cur.inn; $('#er-addr').value = cur.address; $('#er-phone').value = phoneMask(ph9(cur.phone));
   const vals = () => ({ name: $('#er-name').value.trim(), inn: $('#er-inn').value.replace(/\D/g, ''), address: $('#er-addr').value.trim(), phone: fullPhone($('#er-phone').value.replace(/\D/g, '')) });
   const diff = () => { const v = vals(), c = {}; EDIT_F.forEach(([k]) => { if (v[k] !== (k === 'phone' ? fullPhone(ph9(cur[k])) : cur[k])) c[k] = { old: cur[k] || '', new: v[k] }; }); return c; };
   $('#er-form').addEventListener('input', e => {
     if (e.target.id === 'er-phone') e.target.value = phoneMask(e.target.value);
     if (e.target.id === 'er-inn') e.target.value = e.target.value.replace(/\D/g, '').slice(0, 14);
-    $('#er-ok').disabled = !Object.keys(diff()).length; $('#er-err').hidden = true;
+    $('#er-ok').disabled = !again && !Object.keys(diff()).length; $('#er-err').hidden = true;
   });
   $('#er-form').addEventListener('submit', async e => {
     e.preventDefault();
     const v = vals(), bad = [];
     if (v.name.length < 2) bad.push('название'); if (v.inn.length !== 14) bad.push('ИНН из 14 цифр'); if (v.address.length < 5) bad.push('адрес'); if (ph9(v.phone).length !== 9) bad.push('номер из 9 цифр');
     if (bad.length) { $('#er-err').textContent = 'Проверьте: ' + bad.join(', '); $('#er-err').hidden = false; return; }
-    const ch = diff(); if (!Object.keys(ch).length) return;
+    const ch = diff(); if (!again && !Object.keys(ch).length) return;
     $('#er-ok').disabled = true;
-    const ok = await act(() => pb.collection('profile_change_requests').create({ company: S.co.id, requested_by: S.me.id, changes: ch }), 'Изменения отправлены на проверку');
+    const ok = again ? await reapply(v) : await act(() => pb.collection('profile_change_requests').create({ company: S.co.id, requested_by: S.me.id, changes: ch }), 'Изменения отправлены на проверку');
     if (ok) { closeSheet(); renderProfile(); } else $('#er-ok').disabled = false;
   });
 }
+async function reapply(v) {
+  const ok = await act(() => pb.send('/api/zakup/company/reapply', { method: 'POST', body: v }), 'Заявка отправлена. Zakup.KG проверит компанию');
+  // Ответ мог не дойти, или Zakup.KG уже решил иначе: показываем то, что на сервере
+  try { S.co = await pb.collection('companies').getOne(S.co.id); renderNav(); } catch (_) { return ok; }
+  return S.co.status !== 'rejected';
+}
 $('#pr-edit').addEventListener('click', openEditData);
+document.addEventListener('click', e => { if (e.target.closest('[data-reapply]')) openEditData(); });
 // Срок отсрочки поставщика: меняет сам, действует для новых заказов
 $('#pr-defer').addEventListener('click', () => {
   sheet('<span class="h2">Срок отсрочки</span><form id="df-form" novalidate style="display:flex;flex-direction:column;gap:10px;width:100%">' +

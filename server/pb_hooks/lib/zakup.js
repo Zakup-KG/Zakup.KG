@@ -151,8 +151,9 @@ function describeAdminAction(e, verb) {
     target = r.getString("name");
     if (changed("status")) {
       const to = r.getString("status"), from = was.getString("status");
-      if (to === "blocked") { action = from === "pending" ? "Отклонил заявку компании" : "Заблокировал компанию"; reason = r.getString("block_reason"); }
-      if (to === "active") action = from === "pending" ? "Одобрил компанию" : "Разблокировал компанию";
+      if (to === "rejected") { action = "Отклонил заявку компании"; reason = r.getString("block_reason"); }
+      if (to === "blocked") { action = "Заблокировал компанию"; reason = r.getString("block_reason"); }
+      if (to === "active") action = from === "blocked" ? "Разблокировал компанию" : "Одобрил компанию";
     }
   } else if (name === "users" || name === "admins") {
     target = r.getString("name") + ", " + r.getString("phone");

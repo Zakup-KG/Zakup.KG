@@ -1,5 +1,9 @@
 /* Дополнения сайта к стилям макета (mvp.html) */
 .pend-banner{margin-bottom:2px}
+.pend-in{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
+.pend-in .msg-why{color:var(--text);font-weight:600;overflow-wrap:anywhere}
+.pend-in .btn{margin-top:4px}
+.pend-in [hidden]{display:none}
 .more-btn{grid-column:1/-1;align-self:center;justify-self:center;margin:6px auto 0}
 .cart-row.off .cart-open{opacity:.6}
 .inv-actions .btn{width:100%}

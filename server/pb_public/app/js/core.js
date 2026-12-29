@@ -229,13 +229,18 @@ export function renderNav() {
   $$('.dot-n[data-ndot]').forEach(d => { d.hidden = !S.unread; });
   syncBanners();
 }
-// Полоса сверху: компания на проверке / приём заказов выключен
+// Полоса сверху: компания на проверке или заявка отклонена (тогда — причина и кнопка «Исправить и отправить снова»)
 export const working = () => S.co && S.co.status === 'active';
 export function syncBanners() {
-  let t = '';
+  const no = !!S.co && S.co.status === 'rejected';
+  let t = no ? 'Заявка отклонена' : '';
   if (S.co && S.co.status === 'pending') t = S.role === 'shop' ? 'Компания на проверке Zakup.KG. Каталог и заказы откроются после проверки.'
     : S.role === 'supplier' ? 'Компания на проверке Zakup.KG. Товары и заказы откроются после проверки.' : 'Компания поставщика на проверке Zakup.KG.';
-  $$('[data-pending]').forEach(b => { b.hidden = !t; b.querySelector('span').textContent = t; });
+  $$('[data-pending]').forEach(b => {
+    b.hidden = !t; b.querySelector('.pend-t').textContent = t;
+    const why = b.querySelector('.msg-why'); why.textContent = no ? S.co.block_reason || '' : ''; why.hidden = !why.textContent;
+    b.querySelector('[data-reapply]').hidden = !no || S.role === 'courier';
+  });
 }
 
 // ---------- Фото крупно ----------

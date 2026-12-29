@@ -199,7 +199,7 @@ export const f = (expr, params) => pb.filter(expr, params);
 // Подписи значений из базы.
 export const ROLE = { shop: 'Магазин', supplier: 'Поставщик', courier: 'Доставщик' };
 export const CO_TYPE = { supplier: 'Поставщик', shop: 'Магазин' };
-export const coTag = s => s === 'active' ? tag('Работает', 'green') : s === 'pending' ? tag('На проверке', 'amber') : tag('Заблокирована', 'red');
+export const coTag = s => s === 'active' ? tag('Работает', 'green') : s === 'pending' ? tag('На проверке', 'amber') : s === 'rejected' ? tag('Заявка отклонена', 'red') : tag('Заблокирована', 'red');
 export const ORDER_ST = { new: ['Новый', 'blue'], in_work: ['В работе', 'amber'], delivered: ['Доставлен', 'green'], rejected: ['Отказ', 'red'] };
 export const orderTag = o => (o.shop_cancelled ? tag('Отменён', 'red') : tag(ORDER_ST[o.status][0], ORDER_ST[o.status][1])) + (o.urgent ? ' ' + tag('Срочно', 'red', 'i-fire') : '');
 export const payTag = o => o.status !== 'delivered' ? muted('—') : o.paid ? tag('Оплачен', 'green') : tag('Долг', 'red');
