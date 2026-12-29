@@ -4,8 +4,9 @@
 // и исправить данные компания не могла. Теперь она входит, видит причину (block_reason) и отправляет заявку снова
 // (pb_hooks/reapply.pb.js). Права у неё те же, что у компании на проверке: каталог, заказы и товары закрыты.
 //
-// Уже отклонённые компании переводятся в новый статус. Их узнаём по журналу действий: тот же отказ с той же причиной.
-// Откат возвращает им «blocked».
+// Уже отклонённые компании переводятся в новый статус. Их узнаём по журналу действий: последнее решение по компании — этот
+// самый отказ с этой причиной. Если после отказа её разблокировали и заблокировали снова или в базе есть компания с таким
+// же названием, она остаётся «blocked». Откат возвращает «blocked» всем.
 const setValues = (app, values) => {
   const c = app.findCollectionByNameOrId("companies");
   c.fields.getByName("status").values = values;
@@ -24,8 +25,11 @@ migrate((app) => {
   setValues(app, ["pending", "active", "rejected", "blocked"]);
   setLimit(app, true);
   app.db().newQuery(
-    "UPDATE companies SET status = 'rejected' WHERE status = 'blocked' AND block_reason != '' AND EXISTS (" +
-    "SELECT 1 FROM audit_log a WHERE a.action = 'Отклонил заявку компании' AND a.target = companies.name AND a.reason = companies.block_reason)"
+    "UPDATE companies SET status = 'rejected' WHERE status = 'blocked' AND block_reason != ''" +
+    " AND (SELECT COUNT(*) FROM companies x WHERE x.name = companies.name) = 1" +
+    " AND (SELECT a.action || '|' || a.reason FROM audit_log a WHERE a.target = companies.name AND a.action IN" +
+    " ('Отклонил заявку компании', 'Заблокировал компанию', 'Разблокировал компанию', 'Одобрил компанию')" +
+    " ORDER BY a.created DESC, a.rowid DESC LIMIT 1) = 'Отклонил заявку компании|' || block_reason"
   ).execute();
 }, (app) => {
   app.db().newQuery("UPDATE companies SET status = 'blocked' WHERE status = 'rejected'").execute();

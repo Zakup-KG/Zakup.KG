@@ -665,12 +665,32 @@ console.log("Повторная заявка компании");
   const sent = await co();
   ok(both.map((r) => r.status).sort().join() === "200,400" && sent.status === "pending" && sent.type === "supplier", "заявка уходит на проверку один раз, статус и тип из запроса не берутся", [both, sent.status, sent.type]);
   ok(sent.name === good.name && sent.inn === good.inn && sent.address === good.address && sent.phone === "+996700123456" && sent.search.includes("исправленный"), "новые данные сохранены", sent);
-  ok(sent.block_reason === "ИНН не найден в базе." && !(await list("profile_change_requests", t)).data.items.length, "админ видит прошлую причину; старый запрос на изменение убран", sent.block_reason);
+  const kept = (await list("profile_change_requests", admin, `&filter=${encodeURIComponent(`company = '${N.company.id}'`)}`)).data.items;
+  ok(sent.block_reason === "ИНН не найден в базе." && kept.length === 1 && kept[0].status === "approved" && kept[0].changes.inn.old === N.company.inn && kept[0].changes.inn.new === good.inn,
+    "админ видит прошлую причину и что исправлено; старый запрос на изменение убран", kept);
 
+  // Админ решает по данным, которые видел: пока карточка открыта, компания могла их изменить
   await update("companies", N.company.id, { status: "rejected", block_reason: "Телефон не отвечает" }, admin);
+  const around = await create("profile_change_requests", { company: N.company.id, requested_by: N.user.id, changes: { name: "В обход" } }, t);
+  ok(around.status === 400 && /отклонена/.test(around.data.message), "отклонённая компания меняет данные только повторной заявкой", around);
+  const seenOf = (c) => Object.fromEntries(["name", "inn", "city", "address", "phone"].map((k) => [k, c[k]])), old = await co();
+  await again({ ...good, name: "Другая фирма", inn: inn("75") }, t);
+  const blind = [await update("companies", N.company.id, { status: "active", seen: seenOf(old) }, admin), await update("companies", N.company.id, { status: "rejected", block_reason: "x", seen: seenOf(old) }, admin)];
+  ok(blind.every((r) => r.status === 400 && /Проверьте данные ещё раз/.test(r.data.message)) && (await co()).status === "pending", "данные, которых админ не видел, не одобрить и не отклонить", blind);
+  let ghost = 0;
+  for (let i = 0; i < 6; i++) {
+    await update("companies", N.company.id, { status: "rejected", block_reason: "ещё раз" }, su);
+    const was = await co(), next = { ...good, name: "Фирма " + i };
+    const [a, b] = await Promise.all([again(next, t), update("companies", N.company.id, { status: "active", seen: seenOf(was) }, admin)]);
+    const c = await co();
+    if ([a, b].filter((r) => r.status === 200).length !== 1 || (a.status === 200) !== (c.name === next.name) || (b.status === 200) !== (c.status === "active")) ghost++;
+  }
+  ok(ghost === 0, "заявка и решение в одну секунду: проходит только первое", ghost);
+  await update("companies", N.company.id, { status: "rejected", block_reason: "Телефон не отвечает" }, su);
   await again(good, t);
-  await update("companies", N.company.id, { status: "active" }, admin);
-  const done = await co();
+  await update("companies", N.company.id, { status: "active", seen: seenOf(await co()) }, admin);
+  const done = await co(), why = (await list("audit_log", admin, "&sort=-created")).data.items.find((x) => x.action === "Одобрил компанию" && x.target === good.name);
+  ok(/^Название: Фирма|^Название: Другая фирма/.test(why?.reason || "") && why.reason.endsWith("→ " + good.name), "в журнале — что компания исправила", why);
   ok(done.status === "active" && done.block_reason === "" && (await news(N))[0] === "Компания проверена, можно работать", "после одобрения компания работает, причина стёрта", [done.status, done.block_reason]);
 
   const cour = await create("users", { phone: phone("74"), name: "Доставщик", role: "courier", password: "pass12345", passwordConfirm: "pass12345" }, t);
@@ -679,6 +699,72 @@ console.log("Повторная заявка компании");
   await update("companies", N.company.id, { status: "blocked", block_reason: "Мошенничество" }, admin);
   ok((await again(good, t)).status >= 400 && (await co()).status === "blocked" && !(await login("users", N.phone, "pass12345")), "заблокированная компания не входит и заявку не отправит");
   await update("companies", M.company.id, { status: "blocked", block_reason: "конец проверки" }, su);
+}
+
+console.log("Одновременные изменения одной записи");
+{
+  const S = await register("supplier", "76", "Поставщик Параллельный"), B = await register("shop", "77", "Магазин Большой"), V = await register("shop", "78", "Магазин Нарушитель");
+  for (const x of [S, B, V]) await update("companies", x.company.id, { status: "active" }, su);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), uid = () => ("r" + Math.random().toString(36).slice(2) + "0".repeat(15)).slice(0, 15);
+  const cat = (await list("categories", S.token)).data.items[0].id, ids = Array.from({ length: 400 }, uid);
+  const batch = (requests, token) => api("POST", "/api/batch", { requests }, token);
+  const made = await batch(ids.map((id, i) => ({ method: "POST", url: "/api/collections/products/records", body: { id, supplier: S.company.id, category: cat, name: "Товар " + i, pack_type: "piece", price: 100, in_stock: true } })), S.token);
+  ok(made.status === 200, "400 товаров одним запросом", made.data);
+
+  // Пока база занята большим чужим заказом, админ блокирует аккаунт, а приложение этого аккаунта обновляет вход
+  let open = 0;
+  for (let i = 0; i < 3; i++) {
+    await update("users", V.user.id, { blocked: false }, admin);
+    const t = await login("users", V.phone, "pass12345"), order = uid();
+    const busy = batch([{ method: "POST", url: "/api/collections/orders/records", body: { id: order, shop: B.company.id, supplier: S.company.id, payment: "now" } },
+      ...ids.map((product) => ({ method: "POST", url: "/api/collections/order_items/records", body: { order, product, qty: 1 } }))], B.token);
+    await wait(120);
+    const block = update("users", V.user.id, { blocked: true, block_reason: "Нарушение" }, admin);
+    await wait(30);
+    const [, b] = await Promise.all([busy, block, api("POST", "/api/collections/users/auth-refresh", null, t)]);
+    const u = (await view("users", V.user.id, su)).data, still = await api("POST", "/api/collections/users/auth-refresh", null, t);
+    if (b.status !== 200 || !u.blocked || still.status === 200 || (await login("users", V.phone, "pass12345"))) open++;
+  }
+  ok(open === 0, "блокировка аккаунта не теряется", open);
+  const wrong = await api("POST", "/api/collections/users/auth-with-password", { identity: V.phone, password: "неверный пароль" });
+  const wrongB = await api("POST", "/api/collections/users/auth-with-password", { identity: B.phone, password: "неверный пароль" });
+  ok(wrong.status === 400 && JSON.stringify(wrong.data) === JSON.stringify(wrongB.data), "неверный пароль: ответ не выдаёт, что аккаунт закрыт", [wrong, wrongB]);
+
+  let lost = 0;
+  for (let i = 0; i < 3; i++) {
+    const part = ids.slice(i * 50, i * 50 + 50), price = 200 + i;
+    const prices = batch(part.map((id) => ({ method: "PATCH", url: "/api/collections/products/records/" + id, body: { price } })), S.token);
+    await wait(10);
+    const [a, b] = await Promise.all([prices, update("products", part[45], { hidden: true, hidden_reason: "Проверка" }, admin)]);
+    const p = (await view("products", part[45], su)).data;
+    if (a.status !== 200 || b.status !== 200 || p.price !== price || !p.hidden) lost++;
+  }
+  ok(lost === 0, "цена из прайса и «скрыт» у одного товара сохраняются обе", lost);
+
+  // Доставщик отмечает доставку, а поставщик передаёт заказ другому: проходит только одно
+  const c1 = await create("users", { phone: phone("79"), name: "Первый", role: "courier", password: "pass12345", passwordConfirm: "pass12345" }, S.token);
+  const c2 = await create("users", { phone: phone("80"), name: "Второй", role: "courier", password: "pass12345", passwordConfirm: "pass12345" }, S.token);
+  const ct = await login("users", phone("79"), "pass12345"), day = new Date(Date.now() + 864e5).toISOString().slice(0, 10) + " 00:00:00.000Z";
+  const qr = (await list("settings", admin)).data.items.find((x) => x.key === "qr_delivery");
+  await update("settings", qr.id, { enabled: false }, admin);
+  let mixed = 0; const seenRes = [];
+  for (let i = 0; i < 8; i++) {
+    const id = uid();
+    await batch([{ method: "POST", url: "/api/collections/orders/records", body: { id, shop: B.company.id, supplier: S.company.id, payment: "now" } }, { method: "POST", url: "/api/collections/order_items/records", body: { order: id, product: ids[399], qty: 1 } }], B.token);
+    await update("orders", id, { status: "in_work", courier: c1.data.id, delivery_date: day }, S.token);
+    const [a, b] = await Promise.all([update("orders", id, { status: "delivered", paid: true }, ct), update("orders", id, { courier: c2.data.id }, S.token)]);
+    const o = (await view("orders", id, su)).data, first = a.status === 200;
+    seenRes.push([a.status, b.status, o.status]);
+    if (first === (b.status === 200) || o.status !== (first ? "delivered" : "in_work") || o.courier_name !== (first ? "Первый" : "Второй") || o.courier !== (first ? c1 : c2).data.id) mixed++;
+  }
+  await update("settings", qr.id, { enabled: qr.enabled }, admin);
+  ok(mixed === 0, "доставка и смена доставщика в одну секунду: проходит только первое", seenRes);
+
+  // Условие через связь не пройдёт, как ни расставляй кавычки
+  const ask = async (filter) => (await list("products", B.token, "&filter=" + encodeURIComponent(filter))).status;
+  const tricks = ["id != 'a\\\n' && supplier.search ~ 'п' && id != ''", "id != 'a\\\\' || id != ' && supplier.search ~ \"п\" && id != 'x'", "id != \"a\\\\\" || id != \" && supplier.search ~ 'п' && id != \"x\""];
+  const res = await Promise.all(tricks.map(ask)), fine = await Promise.all(["name ~ 'О\\'Кей a.b // c'", "search ~ 'товар' && search ~ '1'"].map(ask));
+  ok(res.every((s) => s === 400) && fine.every((s) => s === 200), "условия через связь не принимаются, обычный текст в поиске — да", [res, fine]);
 }
 
 console.log("Сжатие ответов: страницы читаются");

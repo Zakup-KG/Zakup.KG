@@ -84,7 +84,8 @@ export const nameVol = p => p.name + (volText(p) ? ', ' + volText(p) : '');
 export const lineName = l => l.name + (l.volume_text ? ', ' + String(l.volume_text).replace('.', ',') : '');
 // Текст для поиска — как его готовит сервер (pb_hooks/lib/search.js): база различает большие и маленькие русские буквы
 export const plain = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/ү/g, 'у').replace(/ө/g, 'о').replace(/ң/g, 'н').replace(/[«»"“”„]/g, '').replace(/\s+/g, ' ').trim();
-export const searchFilter = q => pb.filter('search ~ {:q}', { q: plain(q) });
+// Каждое слово ищем отдельно, дефис — как пробел: «ак сут» и «сут молоко» находят «Молоко Ак-Сүт».
+export const searchFilter = q => plain(q).split(/[\s\-‐‑–—%\\]+/).filter(Boolean).slice(0, 6).map(w => pb.filter('search ~ {:w}', { w })).join(' && ') || "id = ''";
 export const photoURL = (rec, file, thumb) => file ? pb.files.getURL(rec, file, thumb ? { thumb } : undefined) : '';
 export const prodPhoto = (p, thumb) => p && p.photos && p.photos.length ? photoURL(p, p.photos[0], thumb || '200x200') : '';
 export const catName = id => (S.cats.find(c => c.id === id) || {}).name || '';

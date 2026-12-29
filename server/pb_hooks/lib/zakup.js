@@ -154,6 +154,8 @@ function describeAdminAction(e, verb) {
       if (to === "rejected") { action = "Отклонил заявку компании"; reason = r.getString("block_reason"); }
       if (to === "blocked") { action = "Заблокировал компанию"; reason = r.getString("block_reason"); }
       if (to === "active") action = from === "blocked" ? "Разблокировал компанию" : "Одобрил компанию";
+      // Повторная заявка: в журнал — что компания в ней исправила
+      if (to === "active" && from === "pending" && was.getString("block_reason")) reason = reapplyChanges(e.app, r.id);
     }
   } else if (name === "users" || name === "admins") {
     target = r.getString("name") + ", " + r.getString("phone");
@@ -200,6 +202,15 @@ function describeAdminAction(e, verb) {
     else action = "Изменил " + what;
   }
   return { action: action, target: target, reason: reason };
+}
+
+// Что компания исправила в последней повторной заявке: «ИНН: 1… → 2…; Название: …».
+function reapplyChanges(app, companyId) {
+  const last = app.findRecordsByFilter("profile_change_requests", "company = {:c} && status = 'approved' && decided_by = ''", "-created", 1, 0, { c: companyId });
+  if (!last.length) return "";
+  const changes = JSON.parse(toString(last[0].get("changes"))) || {}, names = { name: "Название", inn: "ИНН", address: "Адрес", phone: "Телефон" };
+  return Object.keys(names).filter((k) => changes[k] && changes[k].old !== changes[k].new)
+    .map((k) => names[k] + ": " + (changes[k].old || "—") + " → " + changes[k].new).join("; ");
 }
 
 // Срок отсрочки поставщика: по умолчанию 15 дней, можно от 1 до 90.

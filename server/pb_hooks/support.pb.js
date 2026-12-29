@@ -49,6 +49,9 @@ onRecordCreateRequest((e) => {
       }
       // «Было» пишет сервер из карточки компании: по нему сотрудник Zakup.KG решает, одобрять ли запрос.
       const company = tx.findRecordById("companies", r.getString("company"));
+      if (company.getString("status") === "rejected") {
+        throw new BadRequestError("Заявка компании отклонена. Исправьте данные и отправьте её снова.");
+      }
       const clean = {};
       for (const k of keys) {
         if (z.COMPANY_REQUEST_FIELDS.indexOf(k) === -1) {

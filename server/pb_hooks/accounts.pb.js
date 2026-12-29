@@ -55,6 +55,7 @@ onRecordEnrich((e) => {
 
 // Последний вход.
 onRecordAuthRequest((e) => {
+  e.record.ignoreUnchangedFields(true); // как в fields.pb.js: здесь запись сохраняется без хуков
   e.record.set("last_login", new DateTime());
   e.app.unsafeWithoutHooks().saveNoValidate(e.record);
   e.next();
@@ -71,7 +72,9 @@ onRecordAuthWithPasswordRequest((e) => {
       const c = e.app.findRecordById("companies", u.getString("company"));
       if (c.getString("status") === "blocked") why = c.getString("block_reason");
     }
-    if (why !== null && u.validatePassword(e.password)) {
+    if (why !== null) {
+      // Пароль неверный — тот же ответ, что и у любого аккаунта, и без второй проверки пароля в e.next()
+      if (!u.validatePassword(e.password)) throw new BadRequestError("Failed to authenticate.");
       throw new ForbiddenError("Вход закрыт Zakup.KG." + (why ? " Причина: " + why : ""));
     }
   }

@@ -249,7 +249,7 @@ class _BrowseState extends State<_Browse> {
       ),
       body: Column(children: [
         const Gap(12),
-        ListenableBuilder(listenable: app, builder: (context, _) => pendingBanner(context, 'shop', app.co)),
+        ListenableBuilder(listenable: app, builder: (context, _) => pendingBanner(context, 'shop', app.co, top: 0)),
         if (widget.feed)
           Chips<String>(options: const [('all', 'Все'), ('new', 'Новинки')], value: filter, onPick: (v) { filter = v; search.clear(); page = 1; again(); })
         else

@@ -178,7 +178,8 @@ export const errorCard = ex => '<div class="card"><div class="empty">Не уда
 // Поиск. База различает большие и маленькие русские буквы, поэтому у товаров, компаний и пользователей сервер хранит
 // название маленькими буквами в поле search (pb_hooks/lib/search.js), и запрос готовим так же.
 export const plain = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/ү/g, 'у').replace(/ө/g, 'о').replace(/ң/g, 'н').replace(/[«»"“”„]/g, '').replace(/\s+/g, ' ').trim();
-export const bySearch = q => pb.filter('search ~ {:q}', { q: plain(q) });
+// Каждое слово ищем отдельно, дефис — как пробел: «ак сут» и «сут молоко» находят «Молоко Ак-Сүт».
+export const bySearch = q => '(' + (plain(q).split(/[\s\-‐‑–—%\\]+/).filter(Boolean).slice(0, 6).map(w => pb.filter('search ~ {:w}', { w })).join(' && ') || "id = ''") + ')';
 // Для остальных полей (адрес, категория, журнал) ищем каждое слово в разных написаниях: как ввели, маленькими, с большой, большими.
 export function like(q, ...fields) {
   const forms = w => { const low = w.toLowerCase(); return [...new Set([w, low, low.charAt(0).toUpperCase() + low.slice(1), w.toUpperCase()])]; };
